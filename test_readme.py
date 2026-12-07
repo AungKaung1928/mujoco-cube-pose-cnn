@@ -73,6 +73,21 @@ text = "\n".join(LINES)
 check("pipeline diagram", all(d in text for d in diagram),
       f"missing: {[d for d in diagram if d not in text]}")
 
+# Opening sentence repeats the headline; ONNX rows repeat the accuracy of the exported graph
+# (their latency cell is a rerun, see the note under the table, so it is not tied to the file).
+check("opening sentence", f"a {soft['params'] // 1000}k-parameter CNN with a soft-argmax head reaches "
+      f"{soft['xy_median_mm']:.2f} mm median error against {v2['xy_median_mm']:.2f} mm" in LINES[2])
+for label in ("same, ONNX Runtime, 1 thread", "same, ONNX Runtime, 8 threads"):
+    line = next(l for l in LINES if l.startswith(f"| {label} |"))
+    got = [c.strip().strip("*") for c in line.strip().strip("|").split("|")][1:8]
+    o = onnx["onnx"]
+    want = [f"{soft['params'] // 1000}k", "`hard`", "100%", f"{o['xy_median_mm']:.2f} mm", f"{o['xy_p95_mm']:.2f}",
+            f"{o['yaw_median_deg']:.2f} deg", f"{o['yaw_p95_deg']:.2f}"]
+    check(label, got == want, f"README {got} vs JSON {want}")
+for label, m in (("CNN, flatten head", flat), ("CNN, soft-argmax head", soft)):
+    line = next(l for l in LINES if l.startswith(f"| {label} |"))
+    check(f"{label}: params", line.split("|")[2].strip().strip("*") == f"{m['params'] // 1000}k")
+
 q0, qs, qk = (load("hard_softargmax", f"int8_report{t}.json") for t in ("", "_fp32softargmax", "_fp32kp"))
 int8 = [f"from {q0['fp32']['xy_median_mm']:.3f} to {q0['int8']['xy_median_mm']:.3f} mm",
         f"radial bias from {q0['fp32']['radial_bias_mm']:.2f} to {q0['int8']['radial_bias_mm']:.2f} mm",
