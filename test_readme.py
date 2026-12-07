@@ -139,5 +139,25 @@ for l in full:
     check(f"RESULTS row {key}", c[4:9] == want, f"RESULTS {c[4:9]} vs JSON {want}")
 check("RESULTS full table covers every tied and untied row", seen == set(RUN) | UNTIED, f"{seen ^ (set(RUN) | UNTIED)}")
 
+print("docs/RESULTS.md key points (RESULTS text only; the diagram checks above can match README.md instead)")
+with open(os.path.join(HERE, "docs", "RESULTS.md"), encoding="utf-8") as f:
+    res = " ".join(f.read().split())
+keys = [
+    f'"The cube is red" detects only {tenths // 10}.{tenths % 10}% of `hard` while its error on the survivors looks unchanged ({red["xy_median_mm"]:.2f} mm)',
+    f"detects 100% at {sat['xy_median_mm']:.2f} mm" if sat["detected"] == sat["n"] else "?",
+    f"systematic {sat['radial_bias_mm']:+.2f} mm radial bias",
+    f"one scalar `k = {v2['radial_scale_k']:.3f}` fit on the train split removes it and takes the baseline from "
+    f"{sat['xy_median_mm']:.2f} mm to {v2['xy_median_mm']:.2f} mm — {100 * gap:.0f}% of the gap",
+    f"median yaw error ({v2['yaw_median_deg']:.2f} deg) is slightly better than the CNN's ({soft['yaw_median_deg']:.2f} deg)",
+    f"its p95 is {v2['yaw_p95_deg']:.2f} deg against {soft['yaw_p95_deg']:.2f} deg and p95 position is "
+    f"{v2['xy_p95_mm']:.2f} mm against {soft['xy_p95_mm']:.2f} mm",
+]
+keys.append(f"soft-argmax head ({soft['params'] // 1000}k params, {soft['latency_ms']:.2f} ms) reaches {soft['xy_median_mm']:.2f} mm "
+            f"with a better tail than the generic flatten head ({flat['params'] // 1000}k params, {flat['latency_ms']:.2f} ms, "
+            f"{flat['xy_median_mm']:.2f} mm) — {flat['params'] / soft['params']:.0f}x smaller, "
+            f"{flat['latency_ms'] / soft['latency_ms']:.1f}x faster")
+check("RESULTS key points", all(k in res for k in keys), f"missing: {[k for k in keys if k not in res]}")
+check("RESULTS: v2 yaw median really is below the CNN's", v2["yaw_median_deg"] < soft["yaw_median_deg"])
+
 print(f"\n{'FAILED: ' + ', '.join(FAILED) if FAILED else 'all passed'}")
 raise SystemExit(1 if FAILED else 0)
