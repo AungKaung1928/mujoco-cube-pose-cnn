@@ -169,6 +169,13 @@ keys += [f"*median* yaw error ({v2['yaw_median_deg']:.2f} deg) is actually sligh
          f"The spatial soft-argmax head ({soft['params'] // 1000}k params, {soft['latency_ms']:.2f} ms) reaches {soft['xy_median_mm']:.2f} mm",
          f"a {load('hard_softargmax', 'int8_report.json')['bytes']['fp32'] / 1000:.0f} KB ONNX file"]
 check("RESULTS discussion points 4-5 and file size", all(k in res for k in keys[-4:]), f"missing: {[k for k in keys[-4:] if k not in res]}")
+sa = soft["args"]
+lr_txt = f"{sa['lr']:.0e}".replace("e-0", "e-")   # 2e-3, as written
+body = [f"systematic* {sat['radial_bias_mm']:+.2f} mm radial bias",
+        f"(`k = {v2['radial_scale_k']:.3f}`, a {100 * (v2['radial_scale_k'] - 1):.1f}% radial correction)",
+        f"takes the baseline from {sat['xy_median_mm']:.2f} mm to **{v2['xy_median_mm']:.2f} mm**. That is {100 * gap:.0f}% of the gap",
+        f"{sa['epochs']} epochs, AdamW {lr_txt} cosine, batch {sa['bs']}"]
+check("RESULTS calibration paragraph and training line", all(b in res for b in body), f"missing: {[b for b in body if b not in res]}")
 check("RESULTS: v2 yaw median really is below the CNN's", v2["yaw_median_deg"] < soft["yaw_median_deg"])
 
 print(f"\n{'FAILED: ' + ', '.join(FAILED) if FAILED else 'all passed'}")
