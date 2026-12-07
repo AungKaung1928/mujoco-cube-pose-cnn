@@ -77,8 +77,8 @@ check("pipeline diagram", all(d in text for d in diagram),
 # (their latency cell is a rerun, see the note under the table, so it is not tied to the file).
 check("opening sentence", f"a {soft['params'] // 1000}k-parameter CNN with a soft-argmax head reaches "
       f"{soft['xy_median_mm']:.2f} mm median error against {v2['xy_median_mm']:.2f} mm" in LINES[2])
-for label in ("same, ONNX Runtime, 1 thread", "same, ONNX Runtime, 8 threads"):
-    line = next(l for l in LINES if l.startswith(f"| {label} |"))
+for label, line in ((x, l) for x in ("same, ONNX Runtime, 1 thread", "same, ONNX Runtime, 8 threads")
+                    for l in LINES if l.startswith(f"| {x} |")):   # README and RESULTS copies
     got = [c.strip().strip("*") for c in line.strip().strip("|").split("|")][1:8]
     o = onnx["onnx"]
     want = [f"{soft['params'] // 1000}k", "`hard`", "100%", f"{o['xy_median_mm']:.2f} mm", f"{o['xy_p95_mm']:.2f}",
@@ -116,6 +116,28 @@ for r in ("hard_flat", "hard_softargmax", "easy_softargmax"):
     cmd = (f"python train.py --regime {a['regime']} --head {a['head']} --epochs {a['epochs']} "
            f"--bs {a['bs']} --lr {a['lr']:g} --seed {a['seed']}")
     check(f"retrain command {r}", a["limit"] == 0 and f"{a['regime']}_{a['head']}" == r and cmd in text, cmd)
+
+print("docs/RESULTS.md full table, every row (the checks above match the first row per label, the README copy)")
+with open(os.path.join(HERE, "docs", "RESULTS.md"), encoding="utf-8") as f:
+    full = [l for l in f.read().splitlines() if l.startswith("| ") and ("`easy`" in l or "`hard`" in l)]
+RUN = {("OpenCV, fixed red hue", "hard"): "baseline_red", ("OpenCV, saturation", "hard"): "baseline_sat",
+       ("v2 OpenCV + 1 calibrated scalar", "hard"): "baseline_v2", ("CNN, flatten head", "hard"): "hard_flat",
+       ("CNN, soft-argmax head", "hard"): "hard_softargmax", ("CNN, soft-argmax head", "easy"): "easy_softargmax"}
+UNTIED = {("OpenCV, saturation", "easy"), ("v2 OpenCV + 1 calibrated scalar", "easy")}   # no tracked metrics.json
+seen = set()
+for l in full:
+    c = [x.strip().replace("*", "") for x in l.strip().strip("|").split("|")]
+    if len(c) != 10 or c[0].startswith("same,"):
+        continue                                  # other tables; ONNX rows are checked against onnx_report.json above
+    key = (c[0], c[2].strip("`"))
+    seen.add(key)
+    if key in UNTIED:
+        continue
+    m = load(RUN[key])
+    want = [f"{m['xy_median_mm']:.2f} mm", f"{m['xy_p95_mm']:.2f}", f"{m['yaw_median_deg']:.2f} deg",
+            f"{m['yaw_p95_deg']:.2f}", f"{m['radial_bias_mm']:+.2f} mm".replace("+-", "-")]
+    check(f"RESULTS row {key}", c[4:9] == want, f"RESULTS {c[4:9]} vs JSON {want}")
+check("RESULTS full table covers every tied and untied row", seen == set(RUN) | UNTIED, f"{seen ^ (set(RUN) | UNTIED)}")
 
 print(f"\n{'FAILED: ' + ', '.join(FAILED) if FAILED else 'all passed'}")
 raise SystemExit(1 if FAILED else 0)
