@@ -152,7 +152,7 @@ changed — only the execution engine. Before optimising an architecture for edg
 latency, check whether the framework is the cost. Here it was most of it.
 
 With that, the classical method's speed advantage shrinks from 11x to 3.8x
-(0.06 ms vs 0.23 ms, both single-threaded), and a 116 KB ONNX file at 0.23 ms is a
+(0.06 ms vs 0.23 ms, both single-threaded), and a 119 KB ONNX file at 0.23 ms is a
 real deployment target for a C++ ROS 2 node.
 
 

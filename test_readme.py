@@ -162,6 +162,13 @@ keys.append(f"soft-argmax head ({soft['params'] // 1000}k params, {soft['latency
             f"{flat['xy_median_mm']:.2f} mm) — {flat['params'] / soft['params']:.0f}x smaller, "
             f"{flat['latency_ms'] / soft['latency_ms']:.1f}x faster")
 check("RESULTS key points", all(k in res for k in keys), f"missing: {[k for k in keys if k not in res]}")
+keys += [f"*median* yaw error ({v2['yaw_median_deg']:.2f} deg) is actually slightly better than the CNN's ({soft['yaw_median_deg']:.2f} deg)",
+         f"But its p95 is {v2['yaw_p95_deg']:.2f} deg against the CNN's {soft['yaw_p95_deg']:.2f} deg, and p95 position is "
+         f"{v2['xy_p95_mm']:.2f} mm against {soft['xy_p95_mm']:.2f} mm",
+         f"generic flatten head ({flat['params'] // 1000}k params, {flat['latency_ms']:.2f} ms) reaches {flat['xy_median_mm']:.2f} mm. "
+         f"The spatial soft-argmax head ({soft['params'] // 1000}k params, {soft['latency_ms']:.2f} ms) reaches {soft['xy_median_mm']:.2f} mm",
+         f"a {load('hard_softargmax', 'int8_report.json')['bytes']['fp32'] / 1000:.0f} KB ONNX file"]
+check("RESULTS discussion points 4-5 and file size", all(k in res for k in keys[-4:]), f"missing: {[k for k in keys[-4:] if k not in res]}")
 check("RESULTS: v2 yaw median really is below the CNN's", v2["yaw_median_deg"] < soft["yaw_median_deg"])
 
 print(f"\n{'FAILED: ' + ', '.join(FAILED) if FAILED else 'all passed'}")
