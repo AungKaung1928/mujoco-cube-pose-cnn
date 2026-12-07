@@ -103,6 +103,11 @@ int8 += [f"(`--act16`) confirm it, {a16['int8']['xy_median_mm']:.3f} mm and bias
 mech = load("hard_softargmax", "int8_mechanism.json")["rows"]
 int8 += [f"logits {mech['logits']['xy_median_mm']:.3f} mm, probability map {mech['probability_map']['xy_median_mm']:.3f} mm, "
          f"both {mech['both']['xy_median_mm']:.3f} mm and bias {mech['both']['radial_bias_mm']:.2f} mm"]
+f32 = q0["fp32"]["xy_median_mm"]
+int8 += [f"per-channel, {q0['calib_images']} {q0['calib_split']} images; ORT {q0['ort']}, 1 thread",
+         f"the rest of the INT8 network still costs about {qk['int8']['xy_median_mm'] - f32:.2f}–"
+         f"{qs['int8']['xy_median_mm'] - f32:.2f} mm",
+         f"{q0['bytes']['fp32'] / 1000:.0f} → {q0['bytes']['int8'] / 1000:.0f} KB"]
 check("INT8 key point", all(x in text for x in int8) and q0["fp32"] == load("hard_softargmax", "onnx_report.json")["onnx"]
       and a16["activations"] == "uint16" and abs(mech["fp32"]["xy_median_mm"] - load("hard_softargmax")["xy_median_mm"]) < 1e-9 and qs["fp32_nodes"] > 0 and qk["fp32_nodes"] > qs["fp32_nodes"], f"missing: {[x for x in int8 if x not in text]}")
 
