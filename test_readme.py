@@ -4,6 +4,7 @@ Run:  python test_readme.py
 """
 import json
 import os
+import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FAILED = []
@@ -176,6 +177,11 @@ body = [f"systematic* {sat['radial_bias_mm']:+.2f} mm radial bias",
         f"takes the baseline from {sat['xy_median_mm']:.2f} mm to **{v2['xy_median_mm']:.2f} mm**. That is {100 * gap:.0f}% of the gap",
         f"{sa['epochs']} epochs, AdamW {lr_txt} cosine, batch {sa['bs']}"]
 check("RESULTS calibration paragraph and training line", all(b in res for b in body), f"missing: {[b for b in body if b not in res]}")
+# "Training: N images": train.py ran with limit 0 (the whole split) and the split size is gen_dataset.py's --n default
+with open(os.path.join(HERE, "gen_dataset.py")) as f:
+    n_default = int(re.search(r'add_argument\("--n", type=int, default=(\d+)', f.read()).group(1))
+check("RESULTS training image count", sa["limit"] == 0 and f"Training: {n_default} images" in res,
+      f"limit {sa['limit']}, want 'Training: {n_default} images'")
 check("RESULTS: v2 yaw median really is below the CNN's", v2["yaw_median_deg"] < soft["yaw_median_deg"])
 
 print(f"\n{'FAILED: ' + ', '.join(FAILED) if FAILED else 'all passed'}")
