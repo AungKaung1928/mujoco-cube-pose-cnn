@@ -189,5 +189,7 @@ cl = [load(r, "metrics.json")["latency_ms"] for r in ("baseline_red", "baseline_
 check("README classical latency range", f"{min(cl):.2f} to {max(cl):.2f} ms in the committed `runs/baseline_*/metrics.json`" in "\n".join(LINES),
       f"want {min(cl):.2f} to {max(cl):.2f} ms")
 
+check("diagram arrow: rest of the gap", f'"the rest of the gap: {v2["xy_median_mm"]:.2f} to {soft["xy_median_mm"]:.2f} mm"' in "\n".join(LINES))
+
 print(f"\n{'FAILED: ' + ', '.join(FAILED) if FAILED else 'all passed'}")
 raise SystemExit(1 if FAILED else 0)
