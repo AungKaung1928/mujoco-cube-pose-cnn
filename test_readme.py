@@ -184,5 +184,10 @@ check("RESULTS training image count", sa["limit"] == 0 and f"Training: {n_defaul
       f"limit {sa['limit']}, want 'Training: {n_default} images'")
 check("RESULTS: v2 yaw median really is below the CNN's", v2["yaw_median_deg"] < soft["yaw_median_deg"])
 
+# The note under the results table gives the classical latency range of the committed files.
+cl = [load(r, "metrics.json")["latency_ms"] for r in ("baseline_red", "baseline_sat", "baseline_v2")]
+check("README classical latency range", f"{min(cl):.2f} to {max(cl):.2f} ms in the committed `runs/baseline_*/metrics.json`" in "\n".join(LINES),
+      f"want {min(cl):.2f} to {max(cl):.2f} ms")
+
 print(f"\n{'FAILED: ' + ', '.join(FAILED) if FAILED else 'all passed'}")
 raise SystemExit(1 if FAILED else 0)
