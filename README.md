@@ -51,7 +51,7 @@ pip install --index-url https://download.pytorch.org/whl/cpu \
     --extra-index-url https://pypi.org/simple -r requirements.txt   # first time only
 ./verify.sh
 # tier 1: yaw fold, projection, metric, head parameter counts, all "ok", under 10 s.
-# Without data/ it stops there and prints the two commands that render it (~30 s, one thread);
+# Without data/ it stops there and prints the two commands that render it (30-50 s, one thread; the first run is the slow one);
 # run them and ./verify.sh again to re-score the tracked checkpoints through PyTorch and ONNX Runtime.
 python test_readme.py   # the table above against runs/*/metrics.json
 ```
