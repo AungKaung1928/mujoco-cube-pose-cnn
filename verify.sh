@@ -4,7 +4,7 @@
 # Tier 1 needs nothing but the venv: the yaw fold, the projection and the metric
 # are checked against values derived on paper. If any of these is wrong, every
 # number in the README is consistently wrong, and nothing else would notice.
-# Tiers 2-3 need data/ (gitignored, ~1.3 GB, 30-50 s to regenerate) and re-score
+# Tiers 2-3 need data/ (gitignored, ~1.3 GB, 25-50 s to regenerate) and re-score
 # the tracked checkpoints, so the CNN rows can be checked without retraining.
 set -u
 cd "$(dirname "$0")"
@@ -37,7 +37,7 @@ hr "1/3  conventions -- hand-computed cases"
 if ! have_data; then
   hr "2-3/3  skipped -- no dataset"
   cat <<'MSG'
-data/ is gitignored. To regenerate it (30-50 s total, single-threaded render):
+data/ is gitignored. To regenerate it (25-50 s total, single-threaded render):
 
     python gen_dataset.py --regime easy --n 12000
     python gen_dataset.py --regime hard --n 12000
