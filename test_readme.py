@@ -85,6 +85,9 @@ for label, line in ((x, l) for x in ("same, ONNX Runtime, 1 thread", "same, ONNX
     want = [f"{soft['params'] // 1000}k", "`hard`", "100%", f"{o['xy_median_mm']:.2f} mm", f"{o['xy_p95_mm']:.2f}",
             f"{o['yaw_median_deg']:.2f} deg", f"{o['yaw_p95_deg']:.2f}"]
     check(label, got == want, f"README {got} vs JSON {want}")
+# the note under the table quotes the committed file's 1-thread latency; that copy is tied (the cells above are reruns)
+check("ONNX note: committed 1-thread latency",
+      f"{onnx['latency_ms']['1']:.2f} ms in the committed `runs/hard_softargmax/onnx_report.json`" in "\n".join(LINES))
 for label, m in (("CNN, flatten head", flat), ("CNN, soft-argmax head", soft)):
     line = next(l for l in LINES if l.startswith(f"| {label} |"))
     check(f"{label}: params", line.split("|")[2].strip().strip("*") == f"{m['params'] // 1000}k")
