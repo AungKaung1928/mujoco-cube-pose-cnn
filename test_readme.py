@@ -6,6 +6,7 @@ import json
 import os
 import re
 
+import common as C
 HERE = os.path.dirname(os.path.abspath(__file__))
 FAILED = []
 
@@ -47,7 +48,7 @@ for label, run in (("OpenCV, fixed red hue", "baseline_red"), ("OpenCV, saturati
             f"{m['yaw_p95_deg']:.2f}"]
     check(label, got == want, f"README {got} vs JSON {want}")
 
-# The pipeline diagram at the top repeats the headline numbers (latency left out, as above).
+# The pipeline diagram at the top repeats the headline numbers; CNN latency is tied as in the table, classical latency is left out (rerun, as above).
 def load(run, name="metrics.json"):
     with open(os.path.join(HERE, "runs", run, name)) as f:
         return json.load(f)
@@ -64,13 +65,16 @@ diagram = [
     f"radial bias {sat['radial_bias_mm']:+.2f} mm",
     f"k = {v2['radial_scale_k']:.3f}, radial bias {v2['radial_bias_mm']:+.2f} mm",
     f"{v2['xy_median_mm']:.2f} mm median, p95 {v2['xy_p95_mm']:.2f} mm",
-    f"{flat['params'] // 1000}k params<br/>{flat['xy_median_mm']:.2f} mm median, p95 {flat['xy_p95_mm']:.2f} mm",
-    f"{soft['params'] // 1000}k params<br/>{soft['xy_median_mm']:.2f} mm median, p95 {soft['xy_p95_mm']:.2f} mm",
+    f"{flat['params'] // 1000}k params<br/>{flat['xy_median_mm']:.2f} mm median, p95 {flat['xy_p95_mm']:.2f} mm<br/>{flat['latency_ms']:.2f} ms",
+    f"{soft['params'] // 1000}k params<br/>{soft['xy_median_mm']:.2f} mm median, p95 {soft['xy_p95_mm']:.2f} mm<br/>{soft['latency_ms']:.2f} ms PyTorch",
     f"{soft['xy_median_mm']:.2f} mm, max abs diff {onnx['max_abs_diff']:.1e}".replace("e-0", "e-"),
     f"fix the {100 * (v2['radial_scale_k'] - 1):.1f}% radial bias: {sat['xy_median_mm']:.2f} to "
     f"{v2['xy_median_mm']:.2f} mm, {100 * gap:.0f}% of the gap",
 ]
 text = "\n".join(LINES)
+# README only: docs/RESULTS.md repeats the scale, so the joined text would hide a README edit
+with open(os.path.join(HERE, "README.md"), encoding="utf-8") as f:
+    check("diagram pixel scale", f"128x128 RGB, overhead camera<br/>1 px = {1000 / C.px_per_m(128):.2f} mm" in f.read())
 check("pipeline diagram", all(d in text for d in diagram),
       f"missing: {[d for d in diagram if d not in text]}")
 
