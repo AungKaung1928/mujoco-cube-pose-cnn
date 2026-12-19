@@ -210,5 +210,11 @@ for want in [f"{mmpx:.2f} mm/px was written down as a hard floor",
              f"({v2['xy_median_mm']:.2f} mm) and the CNN ({sa['xy_median_mm']:.2f} mm) legitimately sit below one pixel"]:
     check(f"RESULTS correction {want[:30]}", want in res, want)
 
+# docs/RESULTS.md setup constants (common.py) and the retrained easy row (easy_softargmax/metrics.json)
+for want in [f"Sampled in `+-{C.XY_RANGE} m`.",
+             f"`{C.px_per_m(128):.1f} px/m`, i.e. **1 px = {mmpx:.2f} mm**.",
+             f"the new number — {load('easy_softargmax')['xy_median_mm']:.2f} mm against 0.47 before"]:
+    check(f"RESULTS setup {want[:30]}", want in res, want)
+
 print(f"\n{'FAILED: ' + ', '.join(FAILED) if FAILED else 'all passed'}")
 raise SystemExit(1 if FAILED else 0)
