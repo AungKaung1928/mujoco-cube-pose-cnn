@@ -90,6 +90,8 @@ measurement is how a real result gets thrown away as an error.
 | same, ONNX Runtime, 1 thread | 27k | `hard` | 100% | 0.59 mm | 1.32 | 0.21 deg | 0.66 | -0.02 mm | **0.23 ms** |
 | same, ONNX Runtime, 8 threads | 27k | `hard` | 100% | 0.59 mm | 1.32 | 0.21 deg | 0.66 | -0.02 mm | **0.12 ms** |
 
+The two classical `easy` rows have no tracked `metrics.json`; the detection and accuracy cells of every other row are checked against `runs/*/metrics.json` by `test_readme.py`.
+
 Training: 12000 images, 40 epochs, AdamW 2e-3 cosine, batch 64, no augmentation,
 8 CPU threads, ~4 minutes per run.
 

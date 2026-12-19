@@ -147,9 +147,12 @@ for l in full:
     if key in UNTIED:
         continue
     m = load(RUN[key])
-    want = [f"{m['xy_median_mm']:.2f} mm", f"{m['xy_p95_mm']:.2f}", f"{m['yaw_median_deg']:.2f} deg",
+    det, n = m.get("detected"), m.get("n")        # CNN runs regress a pose for every image: no detection stage
+    t10 = (2000 * det + n) // (2 * n) if det is not None else 1000
+    want = ["100%" if t10 == 1000 else f"{t10 // 10}.{t10 % 10}%",
+            f"{m['xy_median_mm']:.2f} mm", f"{m['xy_p95_mm']:.2f}", f"{m['yaw_median_deg']:.2f} deg",
             f"{m['yaw_p95_deg']:.2f}", f"{m['radial_bias_mm']:+.2f} mm".replace("+-", "-")]
-    check(f"RESULTS row {key}", c[4:9] == want, f"RESULTS {c[4:9]} vs JSON {want}")
+    check(f"RESULTS row {key}", c[3:9] == want, f"RESULTS {c[3:9]} vs JSON {want}")
 check("RESULTS full table covers every tied and untied row", seen == set(RUN) | UNTIED, f"{seen ^ (set(RUN) | UNTIED)}")
 
 print("docs/RESULTS.md key points (RESULTS text only; the diagram checks above can match README.md instead)")
