@@ -201,5 +201,14 @@ check("README classical latency range", f"{min(cl):.2f} to {max(cl):.2f} ms in t
 
 check("diagram arrow: rest of the gap", f'"the rest of the gap: {v2["xy_median_mm"]:.2f} to {soft["xy_median_mm"]:.2f} mm"' in "\n".join(LINES))
 
+# docs/RESULTS.md correction paragraph: pixel scale, sqrt(N) floor over ~480 silhouette pixels, the two sub-pixel results
+import math  # noqa: E402
+mmpx = 1000 / C.px_per_m(128)
+sa = load("hard_softargmax")
+for want in [f"{mmpx:.2f} mm/px was written down as a hard floor",
+             f"a ~{mmpx / math.sqrt(480):.2f} mm aggregate floor, not {mmpx:.2f} mm",
+             f"({v2['xy_median_mm']:.2f} mm) and the CNN ({sa['xy_median_mm']:.2f} mm) legitimately sit below one pixel"]:
+    check(f"RESULTS correction {want[:30]}", want in res, want)
+
 print(f"\n{'FAILED: ' + ', '.join(FAILED) if FAILED else 'all passed'}")
 raise SystemExit(1 if FAILED else 0)
