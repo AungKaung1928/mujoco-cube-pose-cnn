@@ -4,12 +4,12 @@ Key points, steps, task definition, full results and the measured environment be
 
 ### Key points
 
-- **A wrong prior fails silently; a better prior fixes it.** "The cube is red" detects only 10.9% of `hard` while its error on the survivors looks unchanged (3.48 mm); swapping to "most saturated thing on a near-grey table" detects 100% at 3.41 mm, so robustness to appearance randomisation was free and classical — it is not what justified the CNN.
-- **Half the CNN's apparent win was calibration, not perception.** The v1 baseline carried a systematic +2.98 mm radial bias (an overhead camera sees the cube's side walls); one scalar `k = 0.951` fit on the train split removes it and takes the baseline from 3.41 mm to 1.91 mm — 53% of the gap to the CNN, closed by a single number.
-- **The CNN wins the tail, not the median.** The calibrated baseline's median yaw error (0.19 deg) is slightly better than the CNN's (0.21 deg), but its p95 is 1.66 deg against 0.66 deg and p95 position is 2.89 mm against 1.32 mm — the classical method fails rarely and badly, the network never and mildly.
-- **The architectural prior beat the parameter count.** The spatial soft-argmax head (27k params, 0.65 ms) reaches 0.59 mm with a better tail than the generic flatten head (130k params, 1.70 ms, 0.75 mm) — 5x smaller, 2.6x faster, more accurate.
-- **The runtime mattered more than the model, and classical is still faster.** Identical weights (max abs diff `6.6e-7`) run at 0.65 ms in PyTorch eager on 8 threads, 0.23 ms in ONNX Runtime on one thread and 0.12 ms on eight; the OpenCV baseline still needs only 0.06 ms, so its speed advantage shrinks from 11x to 3.8x — if 1.9 mm is inside tolerance, the CNN is the wrong engineering choice.
-- **INT8 hurts this regressor; keeping the soft-argmax in fp32 recovers most of it (negative result).** Static INT8 (`quantize_int8.py`: QDQ, MinMax, per-channel, 200 train images; ORT 1.23.2, 1 thread, `runs/hard_softargmax/int8_report*.json`) moves median xy error from 0.587 to 1.031 mm and radial bias from -0.02 to -0.70 mm: on average estimates are pulled toward the image centre (mechanism not pinned down: `int8_mechanism.py` simulates uint8 inside the head only, in PyTorch: logits 0.605 mm, probability map 0.668 mm, both 0.695 mm and bias -0.11 mm, far from the whole graph's numbers). Keeping only the soft-argmax nodes in fp32 gives 0.683 mm and bias -0.08 mm; also the keypoint conv, 0.657 mm; the rest of the INT8 network still costs about 0.07–0.10 mm. Narrower exclusions do not do it: the Softmax node alone in fp32 gives 1.030 mm, the expectation ops alone (Mul, ReduceSum) 0.847 mm and bias -0.40 mm; the probability map has to stay float from the softmax through the expectation. 16-bit activations with INT8 weights (`--act16`) confirm it, 0.608 mm and bias -0.10 mm, but run at 0.453 ms against fp32's 0.224 ms, twice the fp32 time: a diagnosis, not a deployment. For 0.221 → 0.182 ms model time and 119 → 60 KB, this regressor stays fp32; the detector next door loses 0.0010 mAP to the same recipe.
+- **A wrong prior fails silently; a better prior fixes it.** "The cube is red" detects only 10.9% of `hard` while its error on the survivors looks unchanged (3.22 mm); swapping to "most saturated thing on a near-grey table" detects 100% at 3.19 mm, so robustness to appearance randomisation was free and classical — it is not what justified the CNN.
+- **Most of the CNN's apparent win was calibration, not perception.** The v1 baseline carried a systematic +3.08 mm radial bias (an overhead camera sees the cube's side walls); one scalar `k = 0.952` fit on the train split removes most of it and takes the baseline from 3.19 mm to 0.76 mm — 93% of the gap to the CNN, closed by a single number.
+- **The CNN's lead is small: 1.3x in median position, and clear only in the yaw tail.** It reaches 0.59 mm against 0.76 mm. The calibrated baseline's median yaw error (0.19 deg) is slightly better than the CNN's (0.21 deg), but its p95 is 1.66 deg against 0.66 deg and p95 position is 1.52 mm against 1.32 mm.
+- **The architectural prior beat the parameter count.** The spatial soft-argmax head (27k params, 0.65 ms) reaches 0.59 mm with a better tail than the generic flatten head (130k params, 1.70 ms, 0.75 mm) — 5x smaller, 2.6x faster, more accurate. The flatten head only ties the calibrated baseline on the median (0.75 against 0.76 mm) and is worse at p95 (2.00 against 1.52 mm).
+- **The runtime mattered more than the model, and classical is still faster.** Identical weights (max abs diff `6.6e-7`) run at 0.65 ms in PyTorch eager on 8 threads, 0.23 ms in ONNX Runtime on one thread and 0.12 ms on eight; the OpenCV baseline still needs only 0.06 ms, so its speed advantage shrinks from 11x to 3.8x — if 0.8 mm is inside tolerance, the CNN is the wrong engineering choice.
+- **INT8 hurts this regressor; keeping the soft-argmax in fp32 recovers most of it (negative result).** Static INT8 (`quantize_int8.py`: QDQ, MinMax, per-channel, 200 train images; ORT 1.23.2, 1 thread, `runs/hard_softargmax/int8_report*.json`) moves median xy error from 0.587 to 1.031 mm, worse than the calibrated OpenCV baseline (0.76 mm), and radial bias from -0.02 to -0.70 mm: on average estimates are pulled toward the image centre (mechanism not pinned down: `int8_mechanism.py` simulates uint8 inside the head only, in PyTorch: logits 0.605 mm, probability map 0.668 mm, both 0.695 mm and bias -0.11 mm, far from the whole graph's numbers). Keeping only the soft-argmax nodes in fp32 gives 0.683 mm and bias -0.08 mm; also the keypoint conv, 0.657 mm; the rest of the INT8 network still costs about 0.07–0.10 mm. Narrower exclusions do not do it: the Softmax node alone in fp32 gives 1.030 mm, the expectation ops alone (Mul, ReduceSum) 0.847 mm and bias -0.40 mm; the probability map has to stay float from the softmax through the expectation. 16-bit activations with INT8 weights (`--act16`) confirm it, 0.608 mm and bias -0.10 mm, but run at 0.453 ms against fp32's 0.224 ms, twice the fp32 time: a diagnosis, not a deployment. For 0.221 → 0.182 ms model time and 119 → 60 KB, this regressor stays fp32; the detector next door loses 0.0010 mAP to the same recipe.
 
 
 ## Steps
@@ -43,6 +43,26 @@ which is the point of checking rather than assuming. Block 2 took the lesson fur
 *train* so val is touched exactly once.
 
 
+**Correction, 2026-12-23.** A review found that `baseline_cv.py` mixed two pixel
+conventions. OpenCV gives the middle of pixel `i` as `i`; `common.py` measures from the
+image edge, where it is `i + 0.5`. Every OpenCV position was therefore half a pixel
+(1.36 mm) off in `u` and in `v`. The CNN and its labels use `common.py` only and are not
+affected; nothing was retrained. The radial-bias metric could not show the error: a constant
+shift moves cubes on one side outward and on the other side inward, so it averages out. The
+signed error per axis shows it (-1.29 and +1.27 mm before, under 0.03 mm after, v2 on
+`hard`). `test_baseline.py` now checks the baseline on drawn blocks with a known centre.
+Yaw and detection are unchanged, because neither uses the position.
+
+| `val`, median / p95 xy | before | after |
+|---|---|---|
+| fixed red hue, hard | 3.48 / 6.07 mm | 3.22 / 5.21 mm |
+| saturation, hard | 3.41 / 5.57 mm | 3.19 / 4.24 mm |
+| calibrated (v2), hard | 1.91 / 2.89 mm | 0.76 / 1.52 mm |
+| calibrated (v2), easy | 1.94 / 2.84 mm | 0.75 / 1.43 mm |
+| CNN lead over v2, hard | 3.3x | 1.3x |
+
+The old `easy` saturation row (3.54 / 5.54 mm) had no run file and did not reproduce even
+with the old code (3.60 / 5.70 mm). Both `easy` OpenCV rows now have tracked run files.
 
 Two dataset regimes, one model, one classical baseline, four measurements.
 
@@ -66,7 +86,7 @@ Two dataset regimes, one model, one classical baseline, four measurements.
 floor. It is not. It bounds a *single-pixel* measurement; the cube covers roughly 480
 silhouette pixels, and averaging over them shrinks the quantisation term by about
 `sqrt(N)` — a ~0.12 mm aggregate floor, not 2.72 mm. Both the calibrated baseline
-(1.91 mm) and the CNN (0.59 mm) legitimately sit below one pixel. Sub-pixel accuracy from
+(0.76 mm) and the CNN (0.59 mm) legitimately sit below one pixel. Sub-pixel accuracy from
 a many-pixel object is expected, not a bug. Reasoning about a floor from the wrong unit of
 measurement is how a real result gets thrown away as an error.
 
@@ -79,18 +99,18 @@ measurement is how a real result gets thrown away as an error.
 
 | method | params | regime | detect | median xy | p95 xy | median yaw | p95 yaw | radial bias | latency |
 |---|---|---|---|---|---|---|---|---|---|
-| OpenCV, fixed red hue | 0 | `hard` | **10.9%** | 3.48 mm | 6.07 | 0.19 deg | 1.24 | +2.96 mm | 0.06 ms |
-| OpenCV, saturation | 0 | `easy` | 100% | 3.54 mm | 5.54 | 0.18 deg | 1.50 | +3.01 mm | 0.05 ms |
-| OpenCV, saturation | 0 | `hard` | 100% | 3.41 mm | 5.57 | 0.19 deg | 1.66 | +2.98 mm | 0.05 ms |
-| **v2** OpenCV + 1 calibrated scalar | 1 | `easy` | 100% | 1.94 mm | 2.84 | 0.18 deg | 1.50 | +0.16 mm | 0.04 ms |
-| **v2** OpenCV + 1 calibrated scalar | 1 | `hard` | 100% | 1.91 mm | 2.89 | 0.19 deg | 1.66 | +0.01 mm | 0.06 ms |
+| OpenCV, fixed red hue | 0 | `hard` | **10.9%** | 3.22 mm | 5.21 | 0.19 deg | 1.24 | +3.11 mm | 0.06 ms |
+| OpenCV, saturation | 0 | `easy` | 100% | 3.30 mm | 4.37 | 0.18 deg | 1.50 | +3.17 mm | 0.05 ms |
+| OpenCV, saturation | 0 | `hard` | 100% | 3.19 mm | 4.24 | 0.19 deg | 1.66 | +3.08 mm | 0.05 ms |
+| **v2** OpenCV + 1 calibrated scalar | 1 | `easy` | 100% | 0.75 mm | 1.43 | 0.18 deg | 1.50 | +0.17 mm | 0.04 ms |
+| **v2** OpenCV + 1 calibrated scalar | 1 | `hard` | 100% | 0.76 mm | 1.52 | 0.19 deg | 1.66 | +0.15 mm | 0.06 ms |
 | CNN, flatten head | 130k | `hard` | 100% | 0.75 mm | 2.00 | 0.28 deg | 0.94 | +0.05 mm | 1.70 ms |
 | CNN, soft-argmax head | **27k** | `easy` | 100% | 0.48 mm | 1.04 | 0.16 deg | 0.51 | -0.01 mm | 0.65 ms |
 | CNN, soft-argmax head | **27k** | `hard` | 100% | **0.59 mm** | **1.32** | 0.21 deg | **0.66** | -0.02 mm | 0.65 ms |
 | same, ONNX Runtime, 1 thread | 27k | `hard` | 100% | 0.59 mm | 1.32 | 0.21 deg | 0.66 | -0.02 mm | **0.23 ms** |
 | same, ONNX Runtime, 8 threads | 27k | `hard` | 100% | 0.59 mm | 1.32 | 0.21 deg | 0.66 | -0.02 mm | **0.12 ms** |
 
-The two classical `easy` rows have no tracked `metrics.json`; the detection and accuracy cells of every other row are checked against `runs/*/metrics.json` by `test_readme.py`.
+The detection and accuracy cells of every row are checked against `runs/*/metrics.json` by `test_readme.py`.
 
 Training: 12000 images, 40 epochs, AdamW 2e-3 cosine, batch 64, no augmentation,
 8 CPU threads, ~4 minutes per run.
@@ -114,37 +134,39 @@ Detection rate and accuracy must always be reported together or the failure is
 invisible.
 
 **2. Robustness to appearance randomisation was free, and classical.** Swapping to
-"most saturated thing on a near-grey table" gives 100% detection on `hard` with the
-same error as `easy`. So domain randomisation robustness is **not** what justified
+"most saturated thing on a near-grey table" gives 100% detection on `hard` with about
+the same error as `easy` (3.19 against 3.30 mm). So domain randomisation robustness is **not** what justified
 the CNN here. Picking a better hand-written feature was cheaper and it worked.
 
-**3. Half the CNN's apparent win was calibration, not perception.** The v1 baseline
-was dominated by a *systematic* +2.98 mm radial bias — an overhead camera sees the
+**3. Most of the CNN's apparent win was calibration, not perception.** The v1 baseline
+was dominated by a *systematic* +3.08 mm radial bias — an overhead camera sees the
 cube's outward-facing side walls, so the silhouette centroid sits outside the true
-projected centre. Fitting one scalar on the train split (`k = 0.951`, a -4.9% radial
-correction) removes the bias entirely and takes the baseline from 3.41 mm to
-**1.91 mm**. That is 53% of the gap to the CNN, closed by a single number and no
-network. **Building the strong baseline second would have inflated the CNN's result
-by 2x.**
+projected centre. Fitting one scalar on the train split (`k = 0.952`, a -4.8% radial
+correction) leaves +0.15 mm of it and takes the baseline from 3.19 mm to
+**0.76 mm**. That is 93% of the gap to the CNN, closed by a single number and no
+network. **Against the uncalibrated baseline the CNN looks 5.4x better; against the
+calibrated one it is 1.3x better.**
 
-**4. What the CNN genuinely wins is the tail.** After calibration the baseline's
+**4. What the CNN clearly wins is the yaw tail.** After calibration the baseline's
 *median* yaw error (0.19 deg) is actually slightly better than the CNN's (0.21 deg) —
 `minAreaRect` is near-exact when the mask is clean. But its p95 is 1.66 deg against
-the CNN's 0.66 deg, and p95 position is 2.89 mm against 1.32 mm. The classical method
-fails rarely and badly; the network fails never and mildly. For anything that feeds a
+the CNN's 0.66 deg, and p95 position is 1.52 mm against 1.32 mm. The position tails
+are close; the yaw tail is 2.5x apart. For anything that feeds a
 controller, the tail is the number that matters, not the median.
 
 **5. The architectural prior beat the parameter count.** The generic flatten head
 (130k params, 1.70 ms) reaches 0.75 mm. The spatial soft-argmax head (27k params,
 0.65 ms) reaches 0.59 mm with a better tail — **5x smaller, 2.6x faster, and more
-accurate.** Soft-argmax computes the expected pixel coordinate of each feature
+accurate.** The flatten head only ties the calibrated baseline (0.76 mm) and has a worse
+p95, 2.00 against 1.52 mm; only its p95 yaw is
+better (0.94 against 1.66 deg). Soft-argmax computes the expected pixel coordinate of each feature
 channel, so a coordinate is handed to the network instead of being learned from a
 flattened grid. This is the keypoint front-end used by visuomotor policies, and this
 is the measurement of why.
 
 **6. The classical method is still 11x faster.** 0.06 ms against 0.65 ms per image.
-If 1.9 mm is inside tolerance, the CNN is the wrong engineering choice regardless of
-being three times more accurate.
+If 0.8 mm is inside tolerance, the CNN is the wrong engineering choice regardless of
+being 1.3x more accurate.
 
 **7. The runtime mattered more than the model.** Identical weights, identical outputs
 (max abs diff `6.6e-7`, task metrics unchanged to two decimals): PyTorch eager needs

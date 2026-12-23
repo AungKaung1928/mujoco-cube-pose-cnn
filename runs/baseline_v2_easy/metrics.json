@@ -1,0 +1,14 @@
+{
+  "xy_median_mm": 0.754410654160859,
+  "xy_p95_mm": 1.428743935690229,
+  "yaw_median_deg": 0.18336539756522086,
+  "yaw_p95_deg": 1.5002534723549525,
+  "radial_bias_mm": 0.165196035176483,
+  "detected": 2000,
+  "n": 2000,
+  "latency_ms": 0.13383716249973077,
+  "regime": "easy",
+  "split": "val",
+  "method": "sat",
+  "radial_scale_k": 0.9498639439264654
+}

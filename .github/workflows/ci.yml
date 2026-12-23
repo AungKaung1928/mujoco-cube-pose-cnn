@@ -18,6 +18,9 @@ jobs:
         run: python test_common.py
       - name: README numbers vs runs/*/metrics.json
         run: python test_readme.py
+      - run: pip install opencv-python-headless
+      - name: OpenCV baseline finds drawn blocks at their exact centre
+        run: python test_baseline.py
 
   model:
     runs-on: ubuntu-latest

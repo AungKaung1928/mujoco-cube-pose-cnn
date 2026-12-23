@@ -135,8 +135,8 @@ with open(os.path.join(HERE, "docs", "RESULTS.md"), encoding="utf-8") as f:
     full = [l for l in f.read().splitlines() if l.startswith("| ") and ("`easy`" in l or "`hard`" in l)]
 RUN = {("OpenCV, fixed red hue", "hard"): "baseline_red", ("OpenCV, saturation", "hard"): "baseline_sat",
        ("v2 OpenCV + 1 calibrated scalar", "hard"): "baseline_v2", ("CNN, flatten head", "hard"): "hard_flat",
-       ("CNN, soft-argmax head", "hard"): "hard_softargmax", ("CNN, soft-argmax head", "easy"): "easy_softargmax"}
-UNTIED = {("OpenCV, saturation", "easy"), ("v2 OpenCV + 1 calibrated scalar", "easy")}   # no tracked metrics.json
+       ("CNN, soft-argmax head", "hard"): "hard_softargmax", ("CNN, soft-argmax head", "easy"): "easy_softargmax",
+       ("OpenCV, saturation", "easy"): "baseline_sat_easy", ("v2 OpenCV + 1 calibrated scalar", "easy"): "baseline_v2_easy"}
 seen = set()
 for l in full:
     c = [x.strip().replace("*", "") for x in l.strip().strip("|").split("|")]
@@ -144,8 +144,6 @@ for l in full:
         continue                                  # other tables; ONNX rows are checked against onnx_report.json above
     key = (c[0], c[2].strip("`"))
     seen.add(key)
-    if key in UNTIED:
-        continue
     m = load(RUN[key])
     det, n = m.get("detected"), m.get("n")        # CNN runs regress a pose for every image: no detection stage
     t10 = (2000 * det + n) // (2 * n) if det is not None else 1000
@@ -153,7 +151,7 @@ for l in full:
             f"{m['xy_median_mm']:.2f} mm", f"{m['xy_p95_mm']:.2f}", f"{m['yaw_median_deg']:.2f} deg",
             f"{m['yaw_p95_deg']:.2f}", f"{m['radial_bias_mm']:+.2f} mm".replace("+-", "-")]
     check(f"RESULTS row {key}", c[3:9] == want, f"RESULTS {c[3:9]} vs JSON {want}")
-check("RESULTS full table covers every tied and untied row", seen == set(RUN) | UNTIED, f"{seen ^ (set(RUN) | UNTIED)}")
+check("RESULTS full table covers every row", seen == set(RUN), f"{seen ^ set(RUN)}")
 
 print("docs/RESULTS.md key points (RESULTS text only; the diagram checks above can match README.md instead)")
 with open(os.path.join(HERE, "docs", "RESULTS.md"), encoding="utf-8") as f:
@@ -162,7 +160,7 @@ keys = [
     f'"The cube is red" detects only {tenths // 10}.{tenths % 10}% of `hard` while its error on the survivors looks unchanged ({red["xy_median_mm"]:.2f} mm)',
     f"detects 100% at {sat['xy_median_mm']:.2f} mm" if sat["detected"] == sat["n"] else "?",
     f"systematic {sat['radial_bias_mm']:+.2f} mm radial bias",
-    f"one scalar `k = {v2['radial_scale_k']:.3f}` fit on the train split removes it and takes the baseline from "
+    f"one scalar `k = {v2['radial_scale_k']:.3f}` fit on the train split removes most of it and takes the baseline from "
     f"{sat['xy_median_mm']:.2f} mm to {v2['xy_median_mm']:.2f} mm — {100 * gap:.0f}% of the gap",
     f"median yaw error ({v2['yaw_median_deg']:.2f} deg) is slightly better than the CNN's ({soft['yaw_median_deg']:.2f} deg)",
     f"its p95 is {v2['yaw_p95_deg']:.2f} deg against {soft['yaw_p95_deg']:.2f} deg and p95 position is "
@@ -195,7 +193,8 @@ check("RESULTS training image count", sa["limit"] == 0 and f"Training: {n_defaul
 check("RESULTS: v2 yaw median really is below the CNN's", v2["yaw_median_deg"] < soft["yaw_median_deg"])
 
 # The note under the results table gives the classical latency range of the committed files.
-cl = [load(r, "metrics.json")["latency_ms"] for r in ("baseline_red", "baseline_sat", "baseline_v2")]
+cl = [load(r, "metrics.json")["latency_ms"] for r in ("baseline_red", "baseline_sat", "baseline_v2",
+                                                          "baseline_sat_easy", "baseline_v2_easy")]
 check("README classical latency range", f"{min(cl):.2f} to {max(cl):.2f} ms in the committed `runs/baseline_*/metrics.json`" in "\n".join(LINES),
       f"want {min(cl):.2f} to {max(cl):.2f} ms")
 
@@ -215,6 +214,25 @@ for want in [f"Sampled in `+-{C.XY_RANGE} m`.",
              f"`{C.px_per_m(128):.1f} px/m`, i.e. **1 px = {mmpx:.2f} mm**.",
              f"the new number — {load('easy_softargmax')['xy_median_mm']:.2f} mm against 0.47 before"]:
     check(f"RESULTS setup {want[:30]}", want in res, want)
+
+# The size of the CNN's lead over the calibrated baseline, and the corrected "after" column (2026-12-23)
+lead = v2["xy_median_mm"] / soft["xy_median_mm"]
+sat_e, v2_e = load("baseline_sat_easy"), load("baseline_v2_easy")
+after = lambda m: f"{m['xy_median_mm']:.2f} / {m['xy_p95_mm']:.2f} mm |"   # noqa: E731
+for want in [f"leads it by {lead:.1f}x in median position ({soft['xy_median_mm']:.2f} against {v2['xy_median_mm']:.2f} mm)",
+             f"lead is small: {lead:.1f}x in median position",
+             f"| CNN lead over v2, hard | 3.3x | {lead:.1f}x |",
+             f"looks {sat['xy_median_mm'] / soft['xy_median_mm']:.1f}x better; against the calibrated one it is {lead:.1f}x better",
+             f"yaw tail is {v2['yaw_p95_deg'] / soft['yaw_p95_deg']:.1f}x apart",
+             f"ties the calibrated baseline on the median ({flat['xy_median_mm']:.2f} against {v2['xy_median_mm']:.2f} mm)",
+             f"worse at p95 ({flat['xy_p95_mm']:.2f} against {v2['xy_p95_mm']:.2f} mm)",
+             f"only its p95 yaw is better ({flat['yaw_p95_deg']:.2f} against {v2['yaw_p95_deg']:.2f} deg)",
+             f"as `easy` ({sat['xy_median_mm']:.2f} against {sat_e['xy_median_mm']:.2f} mm)",
+             f"worse than the calibrated OpenCV baseline ({v2['xy_median_mm']:.2f} mm)",
+             f"3.48 / 6.07 mm | {after(red)}", f"3.41 / 5.57 mm | {after(sat)}",
+             f"1.91 / 2.89 mm | {after(v2)}", f"1.94 / 2.84 mm | {after(v2_e)}"]:
+    check(f"CNN lead: {want[:45]}", want in " ".join(LINES), want)
+check("INT8 median really is worse than the calibrated baseline", q0["int8"]["xy_median_mm"] > v2["xy_median_mm"])
 
 print(f"\n{'FAILED: ' + ', '.join(FAILED) if FAILED else 'all passed'}")
 raise SystemExit(1 if FAILED else 0)

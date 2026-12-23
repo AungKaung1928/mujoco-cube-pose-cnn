@@ -30,6 +30,7 @@ have_data() { [ -f "data/hard/val_images.npy" ]; }
 
 hr "1/3  conventions -- hand-computed cases"
 "$PY" test_common.py || exit 1
+"$PY" test_baseline.py || exit 1
 "$PY" test_model.py || exit 1
 "$PY" test_render.py || exit 1
 "$PY" test_gen.py || exit 1

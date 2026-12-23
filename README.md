@@ -1,6 +1,6 @@
 # mujoco-cube-pose-cnn
 
-Estimates the planar pose `(x, y, yaw)` of a cube from one 128x128 MuJoCo render: a 27k-parameter CNN with a soft-argmax head reaches 0.59 mm median error against 1.91 mm for a calibrated OpenCV baseline, in about 0.2 ms on one thread through ONNX Runtime.
+Estimates the planar pose `(x, y, yaw)` of a cube from one 128x128 MuJoCo render: a 27k-parameter CNN with a soft-argmax head reaches 0.59 mm median error against 0.76 mm for a calibrated OpenCV baseline (a 1.3x lead), in about 0.2 ms on one thread through ONNX Runtime.
 
 <img src="docs/media/predictions.png" width="720" alt="First 8 hard val images, white outline ground-truth top face, black outline predicted, per-image error above each">
 
@@ -11,14 +11,14 @@ All numbers: `hard` regime (random hue, light, table shade), `val` split, n=2000
 ```mermaid
 flowchart LR
     R["MuJoCo render<br/>128x128 RGB, overhead camera<br/>1 px = 2.72 mm<br/>12k train / 2k val"]
-    B1["Baseline 1: OpenCV threshold<br/>red hue: detect 10.9%, 3.48 mm<br/>saturation: detect 100%, 3.41 mm<br/>radial bias +2.98 mm, 0.05 ms"]
-    B2["Baseline 2: + 1 scalar fit on train<br/>k = 0.951, radial bias +0.01 mm<br/>1.91 mm median, p95 2.89 mm<br/>0.06 ms"]
+    B1["Baseline 1: OpenCV threshold<br/>red hue: detect 10.9%, 3.22 mm<br/>saturation: detect 100%, 3.19 mm<br/>radial bias +3.08 mm, 0.05 ms"]
+    B2["Baseline 2: + 1 scalar fit on train<br/>k = 0.952, radial bias +0.15 mm<br/>0.76 mm median, p95 1.52 mm<br/>0.06 ms"]
     C1["CNN flatten head, 130k params<br/>0.75 mm median, p95 2.00 mm<br/>1.70 ms"]
     C2["CNN soft-argmax head, 27k params<br/>0.59 mm median, p95 1.32 mm<br/>0.65 ms PyTorch, 8 threads"]
     O["ONNX Runtime, same weights<br/>0.59 mm, max abs diff 6.6e-7<br/>0.23 ms on 1 thread, 0.12 ms on 8"]
     R --> B1
-    B1 -->|"fix the -4.9% radial bias: 3.41 to 1.91 mm, 53% of the gap"| B2
-    B2 -->|"the rest of the gap: 1.91 to 0.59 mm"| C2
+    B1 -->|"fix the -4.8% radial bias: 3.19 to 0.76 mm, 93% of the gap"| B2
+    B2 -->|"the rest of the gap: 0.76 to 0.59 mm"| C2
     B2 -.-> C1
     C2 --> O
 ```
@@ -27,15 +27,19 @@ flowchart LR
 
 | method | params | regime | detect | median xy | p95 xy | median yaw | p95 yaw | latency |
 |---|---|---|---|---|---|---|---|---|
-| OpenCV, fixed red hue | 0 | `hard` | **10.9%** | 3.48 mm | 6.07 | 0.19 deg | 1.24 | 0.06 ms |
-| OpenCV, saturation | 0 | `hard` | 100% | 3.41 mm | 5.57 | 0.19 deg | 1.66 | 0.05 ms |
-| **v2** OpenCV + 1 calibrated scalar | 1 | `hard` | 100% | 1.91 mm | 2.89 | 0.19 deg | 1.66 | 0.06 ms |
+| OpenCV, fixed red hue | 0 | `hard` | **10.9%** | 3.22 mm | 5.21 | 0.19 deg | 1.24 | 0.06 ms |
+| OpenCV, saturation | 0 | `hard` | 100% | 3.19 mm | 4.24 | 0.19 deg | 1.66 | 0.05 ms |
+| **v2** OpenCV + 1 calibrated scalar | 1 | `hard` | 100% | 0.76 mm | 1.52 | 0.19 deg | 1.66 | 0.06 ms |
 | CNN, flatten head | 130k | `hard` | 100% | 0.75 mm | 2.00 | 0.28 deg | 0.94 | 1.70 ms |
 | CNN, soft-argmax head | **27k** | `hard` | 100% | **0.59 mm** | **1.32** | 0.21 deg | **0.66** | 0.65 ms |
 | same, ONNX Runtime, 1 thread | 27k | `hard` | 100% | 0.59 mm | 1.32 | 0.21 deg | 0.66 | **0.23 ms** |
 | same, ONNX Runtime, 8 threads | 27k | `hard` | 100% | 0.59 mm | 1.32 | 0.21 deg | 0.66 | **0.12 ms** |
 
-One-thread ONNX latency moves between runs on this laptop: 0.23 ms in the table, 0.27 ms in the committed `runs/hard_softargmax/onnx_report.json`, 0.19 to 0.23 ms in reruns on 2026-11-21. Read it as about 0.2 ms. The classical rows' latency is the same kind of short timing loop: 0.06 to 0.10 ms in the committed `runs/baseline_*/metrics.json`. The accuracy columns are exact across runs.
+The calibrated baseline is close: the soft-argmax CNN leads it by 1.3x in median position (0.59 against 0.76 mm), 1.52 to 1.32 mm at p95, and more clearly in p95 yaw. The flatten-head CNN only ties it on the median (0.75 mm) and is worse at p95.
+
+**Correction, 2026-12-23.** The OpenCV rows were 3.48, 3.41 and 1.91 mm until this date. `baseline_cv.py` mixed two pixel conventions and lost half a pixel (1.36 mm) in each image axis, which made the CNN look 3.3x better instead of 1.3x. The CNN numbers did not change. Details: [docs/RESULTS.md](docs/RESULTS.md).
+
+One-thread ONNX latency moves between runs on this laptop: 0.23 ms in the table, 0.27 ms in the committed `runs/hard_softargmax/onnx_report.json`, 0.19 to 0.23 ms in reruns on 2026-11-21. Read it as about 0.2 ms. The classical rows' latency is the same kind of short timing loop: 0.13 to 0.19 ms in the committed `runs/baseline_*/metrics.json`, regenerated on 2026-12-23 on a busy machine; 0.06 to 0.10 ms in the versions before that. The accuracy columns are exact across runs.
 
 The `easy` regime, the radial-bias column, INT8 results and how each was found: [docs/RESULTS.md](docs/RESULTS.md).
 

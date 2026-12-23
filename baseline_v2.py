@@ -1,6 +1,6 @@
 """Classical baseline, but calibrated -- the fair comparison.
 
-baseline_cv.py loses to the CNN by ~4.5x on position, and essentially all of that
+baseline_cv.py loses to the CNN by ~5.4x on position, and most of that
 gap is one systematic effect: the silhouette centroid of a 3D box sits radially
 outward of the projected cube centre, because an overhead camera also sees the
 outward-facing side walls. The CNN removes it because it is trained on labels.

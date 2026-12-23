@@ -50,7 +50,8 @@ def predict(img_rgb, method, size):
     if cv2.contourArea(c) < 30:          # cube is ~22x22 px, so ~480 px^2; 30 is a floor
         return None
     (u, v), (w, h), ang = cv2.minAreaRect(c)
-    x, y = C.pixel_to_world(u, v, size)
+    # OpenCV: the middle of pixel i is i. common.py: it is i + 0.5 (test_baseline.py)
+    x, y = C.pixel_to_world(u + 0.5, v + 0.5, size)
     # image v grows downward, so a rotation that is CCW in the image is CW in world
     yaw = np.mod(np.radians(-ang), np.pi / 2)
     return float(x), float(y), float(yaw)
