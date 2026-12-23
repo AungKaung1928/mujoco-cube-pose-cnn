@@ -81,7 +81,8 @@ def main(a):
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
     lossf = nn.SmoothL1Loss(beta=0.1)
 
-    out = os.path.join(ROOT, "runs", f"{a.regime}_{a.head}")
+    # seed 0 is the published run; other seeds must not overwrite its tracked files
+    out = os.path.join(ROOT, "runs", f"{a.regime}_{a.head}" + (f"_s{a.seed}" if a.seed else ""))
     os.makedirs(out, exist_ok=True)
     print(f"{a.regime}/{a.head}  train={n}  val={len(va_i)}  params={net.n_params():,}  "
           f"threads={torch.get_num_threads()}")
