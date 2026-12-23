@@ -56,6 +56,10 @@ pip install --index-url https://download.pytorch.org/whl/cpu \
 python test_readme.py   # the table above against runs/*/metrics.json
 ```
 
+With uv, add `--index-strategy unsafe-best-match` to the install line.
+
+`train.py`, `quantize_int8.py` and `scripts/make_demo.py` overwrite tracked files; after a trial run, `git checkout runs docs/media` restores them (it drops every uncommitted change there).
+
 ## How it works
 
 - `gen_dataset.py` renders a cube at a random pose under an overhead camera; `easy` keeps colours fixed, `hard` randomises hue, light and table shade.
