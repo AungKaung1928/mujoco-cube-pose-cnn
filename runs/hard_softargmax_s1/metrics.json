@@ -1,0 +1,19 @@
+{
+  "xy_median_mm": 0.5723023585657363,
+  "xy_p95_mm": 1.3183308411572487,
+  "yaw_median_deg": 0.18545672740625302,
+  "yaw_p95_deg": 0.5739654052401357,
+  "radial_bias_mm": -0.0019461861946869362,
+  "epoch": 40,
+  "latency_ms": 0.4184710499976063,
+  "params": 27109,
+  "args": {
+    "regime": "hard",
+    "head": "softargmax",
+    "epochs": 40,
+    "bs": 64,
+    "lr": 0.002,
+    "limit": 0,
+    "seed": 1
+  }
+}

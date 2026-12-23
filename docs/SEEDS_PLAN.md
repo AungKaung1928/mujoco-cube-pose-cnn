@@ -2,6 +2,8 @@
 
 Written 2026-12-24, before any of the new runs. The result of seed 0 was already known.
 
+**Outcome, added the same day after the runs: the claim stays** ([RESULTS.md](RESULTS.md#training-seeds)). Nothing below was changed.
+
 **Claim under test** (README): the soft-argmax CNN has a lower median position error than the calibrated OpenCV
 baseline, 0.59 against 0.76 mm, 1.3x. It rests on one trained network. The baseline has no training seed: it is one
 scalar fitted on the train split, so its number is fixed for this data.

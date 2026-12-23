@@ -6,7 +6,7 @@ Key points, steps, task definition, full results and the measured environment be
 
 - **A wrong prior fails silently; a better prior fixes it.** "The cube is red" detects only 10.9% of `hard` while its error on the survivors looks unchanged (3.22 mm); swapping to "most saturated thing on a near-grey table" detects 100% at 3.19 mm, so robustness to appearance randomisation was free and classical — it is not what justified the CNN.
 - **Most of the CNN's apparent win was calibration, not perception.** The v1 baseline carried a systematic +3.08 mm radial bias (an overhead camera sees the cube's side walls); one scalar `k = 0.952` fit on the train split removes most of it and takes the baseline from 3.19 mm to 0.76 mm — 93% of the gap to the CNN, closed by a single number.
-- **The CNN's lead is small: 1.3x in median position, and clear only in the yaw tail.** It reaches 0.59 mm against 0.76 mm. The calibrated baseline's median yaw error (0.19 deg) is slightly better than the CNN's (0.21 deg), but its p95 is 1.66 deg against 0.66 deg and p95 position is 1.52 mm against 1.32 mm.
+- **The CNN's lead is small: 1.3x in median position, and clear only in the yaw tail.** It reaches 0.59 mm against 0.76 mm. The calibrated baseline's median yaw error (0.19 deg) is slightly better than the CNN's (0.21 deg), but its p95 is 1.66 deg against 0.66 deg and p95 position is 1.52 mm against 1.32 mm. These are the numbers of the published network; four more training seeds keep the lead ([Training seeds](#training-seeds)).
 - **The architectural prior beat the parameter count.** The spatial soft-argmax head (27k params, 0.65 ms) reaches 0.59 mm with a better tail than the generic flatten head (130k params, 1.70 ms, 0.75 mm) — 5x smaller, 2.6x faster, more accurate. The flatten head only ties the calibrated baseline on the median (0.75 against 0.76 mm) and is worse at p95 (2.00 against 1.52 mm).
 - **The runtime mattered more than the model, and classical is still faster.** Identical weights (max abs diff `6.6e-7`) run at 0.65 ms in PyTorch eager on 8 threads, 0.23 ms in ONNX Runtime on one thread and 0.12 ms on eight; the OpenCV baseline still needs only 0.06 ms, so its speed advantage shrinks from 11x to 3.8x — if 0.8 mm is inside tolerance, the CNN is the wrong engineering choice.
 - **INT8 hurts this regressor; keeping the soft-argmax in fp32 recovers most of it (negative result).** Static INT8 (`quantize_int8.py`: QDQ, MinMax, per-channel, 200 train images; ORT 1.23.2, 1 thread, `runs/hard_softargmax/int8_report*.json`) moves median xy error from 0.587 to 1.031 mm, worse than the calibrated OpenCV baseline (0.76 mm), and radial bias from -0.02 to -0.70 mm: on average estimates are pulled toward the image centre (mechanism not pinned down: `int8_mechanism.py` simulates uint8 inside the head only, in PyTorch: logits 0.605 mm, probability map 0.668 mm, both 0.695 mm and bias -0.11 mm, far from the whole graph's numbers). Keeping only the soft-argmax nodes in fp32 gives 0.683 mm and bias -0.08 mm; also the keypoint conv, 0.657 mm; the rest of the INT8 network still costs about 0.07–0.10 mm. Narrower exclusions do not do it: the Softmax node alone in fp32 gives 1.030 mm, the expectation ops alone (Mul, ReduceSum) 0.847 mm and bias -0.40 mm; the probability map has to stay float from the softmax through the expectation. 16-bit activations with INT8 weights (`--act16`) confirm it, 0.608 mm and bias -0.10 mm, but run at 0.453 ms against fp32's 0.224 ms, twice the fp32 time: a diagnosis, not a deployment. For 0.221 → 0.182 ms model time and 119 → 60 KB, this regressor stays fp32; the detector next door loses 0.0010 mAP to the same recipe.
@@ -115,7 +115,7 @@ The detection and accuracy cells of every row are checked against `runs/*/metric
 Training: 12000 images, 40 epochs, AdamW 2e-3 cosine, batch 64, no augmentation,
 8 CPU threads, ~4 minutes per run.
 
-Retrain (each writes `runs/<regime>_<head>/`; `train.py`'s defaults are not these runs':
+Retrain (each writes `runs/<regime>_<head>/`, with `_s<seed>` added for seeds other than 0; `train.py`'s defaults are not these runs':
 20 epochs, flatten head):
 
 ```bash
@@ -125,6 +125,38 @@ python train.py --regime easy --head softargmax --epochs 40 --bs 64 --lr 0.002 -
 ```
 
 
+
+## Training seeds
+
+Added 2026-12-24. The rows above are one trained network each. The soft-argmax network on `hard` was trained four more
+times, seeds 1 to 4, with the same command and data. Seeds, comparison and rule were written down before the runs
+([SEEDS_PLAN.md](SEEDS_PLAN.md)).
+
+| training seed | median xy | lead over OpenCV, 95 % interval | closer on | p95 xy | median yaw | p95 yaw |
+|---|---|---|---|---|---|---|
+| 0 (published) | 0.59 mm | 0.18 mm, 0.15 to 0.20 | 63% of images | 1.32 | 0.21 deg | 0.66 |
+| 1 | 0.57 mm | 0.19 mm, 0.16 to 0.22 | 64% of images | 1.32 | 0.19 deg | 0.57 |
+| 2 | 0.51 mm | 0.25 mm, 0.22 to 0.27 | 70% of images | 1.14 | 0.18 deg | 0.53 |
+| 3 | 0.58 mm | 0.18 mm, 0.16 to 0.21 | 63% of images | 1.30 | 0.21 deg | 0.66 |
+| 4 | 0.68 mm | 0.08 mm, 0.05 to 0.11 | 54% of images | 1.51 | 0.20 deg | 0.63 |
+| calibrated OpenCV | 0.76 mm | | | 1.52 | 0.19 deg | 1.66 |
+
+The interval resamples the 2,000 val images 10,000 times, the same images for both methods.
+
+- **The position lead stays.** All five intervals are above 0. The mean of the five medians is 0.586 mm, 95 % t interval
+  0.51 to 0.66 mm, below the baseline's 0.763 mm: a mean lead of 1.3x. The four new seeds alone give
+  0.586 mm.
+- **Its size depends on the seed:** from 1.1x (seed 4) to 1.5x (seed 2). The published seed is close to the mean.
+- **p95 yaw is better with every seed**, by 2.5x or more. p95 position is lower with every seed too, but seed 4 only by
+  0.01 mm, which is no difference in practice.
+- **Median yaw has no winner:** the CNN is lower than OpenCV with 2 of 5 seeds. The published network is one of the others.
+- All five soft-argmax medians are below the flatten head's 0.75 mm, but the flatten head still has one seed.
+- Seeds 1 to 4 ran on 4 threads and seed 0 on 8; about 26 minutes of training together.
+
+```bash
+python scripts/train_seeds.py --budget-min 60   # skips seeds that have a run folder
+python scripts/seed_spread.py                   # writes runs/seed_spread.json
+```
 
 ## What the numbers actually say
 

@@ -1,12 +1,12 @@
 # mujoco-cube-pose-cnn
 
-Estimates the planar pose `(x, y, yaw)` of a cube from one 128x128 MuJoCo render: a 27k-parameter CNN with a soft-argmax head reaches 0.59 mm median error against 0.76 mm for a calibrated OpenCV baseline (a 1.3x lead), in about 0.2 ms on one thread through ONNX Runtime.
+Estimates the planar pose `(x, y, yaw)` of a cube from one 128x128 MuJoCo render: a 27k-parameter CNN with a soft-argmax head reaches 0.59 mm median error (mean of five training seeds, 0.51 to 0.68) against 0.76 mm for a calibrated OpenCV baseline (a 1.3x lead), in about 0.2 ms on one thread through ONNX Runtime.
 
 <img src="docs/media/predictions.png" width="720" alt="First 8 hard val images, white outline ground-truth top face, black outline predicted, per-image error above each">
 
 The tracked ONNX model on the first 8 `hard` val images, not selected: white = ground truth, black = prediction (`scripts/make_demo.py`, needs `data/`).
 
-All numbers: `hard` regime (random hue, light, table shade), `val` split, n=2000, one training seed (0) per CNN row, median xy error unless stated.
+All numbers: `hard` regime (random hue, light, table shade), `val` split, n=2000, one training seed (0) per CNN row, median xy error unless stated. The soft-argmax CNN was trained with four more seeds, see [Training seeds](#training-seeds).
 
 ```mermaid
 flowchart LR
@@ -36,6 +36,19 @@ flowchart LR
 | same, ONNX Runtime, 8 threads | 27k | `hard` | 100% | 0.59 mm | 1.32 | 0.21 deg | 0.66 | **0.12 ms** |
 
 The calibrated baseline is close: the soft-argmax CNN leads it by 1.3x in median position (0.59 against 0.76 mm), 1.52 to 1.32 mm at p95, and more clearly in p95 yaw. The flatten-head CNN only ties it on the median (0.75 mm) and is worse at p95.
+
+### Training seeds
+
+| training seed | median xy | lead over OpenCV, 95 % interval | closer on | p95 xy | median yaw | p95 yaw |
+|---|---|---|---|---|---|---|
+| 0 (published) | 0.59 mm | 0.18 mm, 0.15 to 0.20 | 63% of images | 1.32 | 0.21 deg | 0.66 |
+| 1 | 0.57 mm | 0.19 mm, 0.16 to 0.22 | 64% of images | 1.32 | 0.19 deg | 0.57 |
+| 2 | 0.51 mm | 0.25 mm, 0.22 to 0.27 | 70% of images | 1.14 | 0.18 deg | 0.53 |
+| 3 | 0.58 mm | 0.18 mm, 0.16 to 0.21 | 63% of images | 1.30 | 0.21 deg | 0.66 |
+| 4 | 0.68 mm | 0.08 mm, 0.05 to 0.11 | 54% of images | 1.51 | 0.20 deg | 0.63 |
+| calibrated OpenCV | 0.76 mm | | | 1.52 | 0.19 deg | 1.66 |
+
+Added 2026-12-24: the CNN is ahead with all five training seeds, by 0.08 to 0.25 mm on the same 2,000 images. The size of the lead depends on the seed; the average median error is 0.59 mm (95 % interval over seeds 0.51 to 0.66). At p95 position seed 4 is level with OpenCV (1.51 against 1.52 mm). The rule was fixed before the new runs: [docs/SEEDS_PLAN.md](docs/SEEDS_PLAN.md).
 
 **Correction, 2026-12-23.** The OpenCV rows were 3.48, 3.41 and 1.91 mm until this date. `baseline_cv.py` mixed two pixel conventions and lost half a pixel (1.36 mm) in each image axis, which made the CNN look 3.3x better instead of 1.3x. The CNN numbers did not change. Details: [docs/RESULTS.md](docs/RESULTS.md).
 

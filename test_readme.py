@@ -80,8 +80,11 @@ check("pipeline diagram", all(d in text for d in diagram),
 
 # Opening sentence repeats the headline; ONNX rows repeat the accuracy of the exported graph
 # (their latency cell is a rerun, see the note under the table, so it is not tied to the file).
+spread = load("", "seed_spread.json")
+meds = [r["xy_median_mm"] for r in spread["rows"]]
 check("opening sentence", f"a {soft['params'] // 1000}k-parameter CNN with a soft-argmax head reaches "
-      f"{soft['xy_median_mm']:.2f} mm median error against {v2['xy_median_mm']:.2f} mm" in LINES[2])
+      f"{sum(meds) / 5:.2f} mm median error (mean of five training seeds, {min(meds):.2f} to {max(meds):.2f}) against "
+      f"{v2['xy_median_mm']:.2f} mm for a calibrated OpenCV baseline (a {v2['xy_median_mm'] / (sum(meds) / 5):.1f}x lead)" in LINES[2])
 for label, line in ((x, l) for x in ("same, ONNX Runtime, 1 thread", "same, ONNX Runtime, 8 threads")
                     for l in LINES if l.startswith(f"| {x} |")):   # README and RESULTS copies
     got = [c.strip().strip("*") for c in line.strip().strip("|").split("|")][1:8]
@@ -233,6 +236,38 @@ for want in [f"leads it by {lead:.1f}x in median position ({soft['xy_median_mm']
              f"1.91 / 2.89 mm | {after(v2)}", f"1.94 / 2.84 mm | {after(v2_e)}"]:
     check(f"CNN lead: {want[:45]}", want in " ".join(LINES), want)
 check("INT8 median really is worse than the calibrated baseline", q0["int8"]["xy_median_mm"] > v2["xy_median_mm"])
+
+print("training seeds: runs/seed_spread.json against each run, the rule of docs/SEEDS_PLAN.md, and both tables")
+METRICS = ("xy_median_mm", "xy_p95_mm", "yaw_median_deg", "yaw_p95_deg", "radial_bias_mm")
+same = lambda a, b: all(math.isclose(a[k], b[k], rel_tol=1e-5, abs_tol=1e-6) for k in METRICS)   # noqa: E731
+runs5 = [load("hard_softargmax" + (f"_s{s}" if s else "")) for s in range(5)]
+check("five seeds, same settings but the seed", [r["train_seed"] for r in spread["rows"]] == [r["args"]["seed"] for r in runs5] == list(range(5))
+      and all({**r["args"], "seed": 0} == soft["args"] for r in runs5))
+check("scores equal the training runs' own", all(same(r, m) for r, m in zip(spread["rows"], runs5)) and same(spread["baseline"], v2))
+mean = sum(meds) / 5
+sd = math.sqrt(sum((x - mean) ** 2 for x in meds) / 4)
+t_lo, t_hi = mean - 2.776445 * sd / math.sqrt(5), mean + 2.776445 * sd / math.sqrt(5)
+wins, base_mm = sum(r["lead_ci95_mm"][0] > 0 for r in spread["rows"]), v2["xy_median_mm"]
+rule = "goes" if mean >= base_mm or 5 - wins >= 3 else "stays" if wins == 5 and t_hi < base_mm else "weakens"
+check("rule gives the published outcome", rule == spread["claim"] == "stays" and "the claim stays" in
+      open(os.path.join(HERE, "docs", "SEEDS_PLAN.md"), encoding="utf-8").read(), rule)
+want = [f"| {r['train_seed']}{'' if r['train_seed'] else ' (published)'} | {r['xy_median_mm']:.2f} mm | {r['lead_mm']:.2f} mm, "
+        f"{r['lead_ci95_mm'][0]:.2f} to {r['lead_ci95_mm'][1]:.2f} | {100 * r['share_closer']:.0f}% of images | {r['xy_p95_mm']:.2f} | "
+        f"{r['yaw_median_deg']:.2f} deg | {r['yaw_p95_deg']:.2f} |" for r in spread["rows"]]
+want.append(f"| calibrated OpenCV | {base_mm:.2f} mm | | | {v2['xy_p95_mm']:.2f} | {v2['yaw_median_deg']:.2f} deg | {v2['yaw_p95_deg']:.2f} |")
+check("seed tables in README and RESULTS", all(LINES.count(w) == 2 for w in want), f"{[w for w in want if LINES.count(w) != 2]}")
+leads, s4 = [r["lead_mm"] for r in spread["rows"]], spread["rows"][4]
+for w in [f"with all five training seeds, by {min(leads):.2f} to {max(leads):.2f} mm on the same 2,000 images",
+          f"the average median error is {mean:.2f} mm (95 % interval over seeds {t_lo:.2f} to {t_hi:.2f})",
+          f"seed 4 is level with OpenCV ({s4['xy_p95_mm']:.2f} against {v2['xy_p95_mm']:.2f} mm)",
+          f"mean of the five medians is {mean:.3f} mm, 95 % t interval {t_lo:.2f} to {t_hi:.2f} mm, below the baseline's {base_mm:.3f} mm: "
+          f"a mean lead of {base_mm / mean:.1f}x", f"The four new seeds alone give {sum(meds[1:]) / 4:.3f} mm",
+          f"from {base_mm / max(meds):.1f}x (seed 4) to {base_mm / min(meds):.1f}x (seed 2)",
+          f"by {v2['yaw_p95_deg'] / max(r['yaw_p95_deg'] for r in spread['rows']):.1f}x or more",
+          f"seed 4 only by {v2['xy_p95_mm'] - s4['xy_p95_mm']:.2f} mm",
+          f"lower than OpenCV with {sum(r['yaw_median_deg'] < v2['yaw_median_deg'] for r in spread['rows'])} of 5 seeds"]:
+    check(f"seeds: {w[:45]}", w in " ".join(" ".join(LINES).split()), w)
+check("every seed is below the flatten head", max(meds) < flat["xy_median_mm"])
 
 print(f"\n{'FAILED: ' + ', '.join(FAILED) if FAILED else 'all passed'}")
 raise SystemExit(1 if FAILED else 0)
