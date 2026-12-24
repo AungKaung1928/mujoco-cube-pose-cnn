@@ -327,7 +327,9 @@ check("RESULTS: the numbers behind those sentences", sat["detected"] == sat["n"]
       and flat["xy_p95_mm"] > v2["xy_p95_mm"] and flat["yaw_p95_deg"] < v2["yaw_p95_deg"])
 for th in sorted(lat, key=int):
     label = f"same, ONNX Runtime, {th} thread{'s' if int(th) > 1 else ''}"
-    check(f"RESULTS has one row '{label}'", sum(l.startswith(f"| {label} |") for l in RES_LINES) == 1)
+    rows = [l for l in RES_LINES if l.startswith(f"| {label} |")]
+    check(f"RESULTS has one row '{label}', with the bias of the exported graph",
+          len(rows) == 1 and f"| {o['radial_bias_mm']:+.2f} mm |" in rows[0], f"{len(rows)} row(s), want {o['radial_bias_mm']:+.2f} mm")
 for name, want in [
     ("claim under test", f"{soft['xy_median_mm']:.2f} against {v2['xy_median_mm']:.2f} mm, {lead:.1f}x."),
     ("baseline median", f"median of {spread['baseline']['xy_median_mm']:.3f} mm."),
