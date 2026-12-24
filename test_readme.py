@@ -293,5 +293,51 @@ with open(os.path.join(HERE, "scripts", "make_demo.py")) as f:
     n_demo = re.search(r"^N, SCALE, BAR = (\d+),", f.read(), re.M).group(1)
 check("README demo caption: number of images (scripts/make_demo.py)", f"on the first {n_demo} `hard` val images" in README)
 
+# docs/RESULTS.md and docs/SEEDS_PLAN.md sentences that no check read (found by changing each number in turn)
+with open(os.path.join(HERE, "docs", "RESULTS.md"), encoding="utf-8") as f:
+    RES_LINES = f.read().splitlines()
+with open(os.path.join(HERE, "docs", "SEEDS_PLAN.md"), encoding="utf-8") as f:
+    plan = " ".join(f.read().split())
+sat_easy, soft_easy = load("baseline_sat_easy"), load("easy_softargmax")
+diff_txt = f"{onnx['max_abs_diff']:.1e}".replace("e-0", "e-")
+lead = v2["xy_median_mm"] / soft["xy_median_mm"]
+seen = 100 * red["detected"] / red["n"]
+with open(os.path.join(HERE, "scripts", "seed_spread.py")) as f:
+    n_boot = int(re.search(r"N_BOOT = \(.*?\), [\d.]+, ([\d_]+)", f.read()).group(1))
+for name, want in [
+    ("summary: medians", f"It reaches {soft['xy_median_mm']:.2f} mm against {v2['xy_median_mm']:.2f} mm."),
+    ("summary: parity and PyTorch time", f"(max abs diff `{diff_txt}`) run at {soft['latency_ms']:.2f} ms in PyTorch eager on 8 threads"),
+    ("half a pixel in mm", f"half a pixel ({mmpx / 2:.2f} mm) off"),
+    ("top face nearer", f"the camera sees the top face, {100 * C.CUBE_HALF:.0f} cm nearer"),
+    ("bootstrap sentence", f"resamples the {spread['n_val']:,} val images {n_boot:,} times"),
+    ("flatten head against the five seeds", f"All five soft-argmax medians are below the flatten head's {flat['xy_median_mm']:.2f} mm"),
+    ("point 1: missed share", f"misses {100 - seen:.0f}% of `hard` while its accuracy on the surviving {seen:.0f}% looks unchanged"),
+    ("point 2: easy against hard", f"gives 100% detection on `hard` with about the same error as `easy` "
+                                   f"({sat['xy_median_mm']:.2f} against {sat_easy['xy_median_mm']:.2f} mm)"),
+    ("point 3: bias left", f"leaves {v2['radial_bias_mm']:+.2f} mm of it"),
+    ("point 5: flatten head against the baseline",
+     f"only ties the calibrated baseline ({v2['xy_median_mm']:.2f} mm) and has a worse p95, {flat['xy_p95_mm']:.2f} against "
+     f"{v2['xy_p95_mm']:.2f} mm; only its p95 yaw is better ({flat['yaw_p95_deg']:.2f} against {v2['yaw_p95_deg']:.2f} deg)"),
+    ("point 6: accuracy ratio", f"being {lead:.1f}x more accurate"),
+    ("point 7: parity and PyTorch time", f"(max abs diff `{diff_txt}`, task metrics unchanged to two decimals): PyTorch eager needs "
+                                         f"{soft['latency_ms']:.2f} ms on 8 threads"),
+]:
+    check(f"RESULTS {name}", want in res, want)
+check("RESULTS: the numbers behind those sentences", sat["detected"] == sat["n"] and max(meds) < flat["xy_median_mm"]
+      and flat["xy_p95_mm"] > v2["xy_p95_mm"] and flat["yaw_p95_deg"] < v2["yaw_p95_deg"])
+for th in sorted(lat, key=int):
+    label = f"same, ONNX Runtime, {th} thread{'s' if int(th) > 1 else ''}"
+    check(f"RESULTS has one row '{label}'", sum(l.startswith(f"| {label} |") for l in RES_LINES) == 1)
+for name, want in [
+    ("claim under test", f"{soft['xy_median_mm']:.2f} against {v2['xy_median_mm']:.2f} mm, {lead:.1f}x."),
+    ("baseline median", f"median of {spread['baseline']['xy_median_mm']:.3f} mm."),
+    ("p95 claims", f"p95 position ({soft['xy_p95_mm']:.2f} against {v2['xy_p95_mm']:.2f} mm) and p95 yaw "
+                   f"({soft['yaw_p95_deg']:.2f} against {v2['yaw_p95_deg']:.2f} deg)"),
+    ("rows that keep one seed", f"The flatten head ({flat['xy_median_mm']:.2f} mm) and the `easy` row ({soft_easy['xy_median_mm']:.2f} mm) keep one seed"),
+    ("bootstrap size", f"a 95 % interval from {n_boot:,} bootstrap"),
+    ("val images", f"on the same {spread['n_val']:,} `hard` val images"),
+]:
+    check(f"SEEDS_PLAN {name}", want in plan, want)
+
 print(f"\n{'FAILED: ' + ', '.join(FAILED) if FAILED else 'all passed'}")
 raise SystemExit(1 if FAILED else 0)
