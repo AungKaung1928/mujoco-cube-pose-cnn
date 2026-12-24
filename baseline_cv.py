@@ -47,7 +47,7 @@ def predict(img_rgb, method, size):
     if not cnts:
         return None
     c = max(cnts, key=cv2.contourArea)
-    if cv2.contourArea(c) < 30:          # cube is ~22x22 px, so ~480 px^2; 30 is a floor
+    if cv2.contourArea(c) < 30:          # the cube covers about 580 px (runs/silhouette_pixels.json); 30 is a floor
         return None
     (u, v), (w, h), ang = cv2.minAreaRect(c)
     # OpenCV: the middle of pixel i is i. common.py: it is i + 0.5 (test_baseline.py)

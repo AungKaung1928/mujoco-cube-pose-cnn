@@ -1,4 +1,4 @@
-"""Two small pose-regression heads on one conv trunk.
+"""Two small pose-regression heads on a shared conv design (3 stride-2 blocks; the flatten head adds a 4th).
 
 The interesting part of this file is not the trunk, it is the head.
 

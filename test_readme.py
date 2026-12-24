@@ -203,12 +203,18 @@ check("README classical latency range", f"{min(cl):.2f} to {max(cl):.2f} ms in t
 
 check("diagram arrow: rest of the gap", f'"the rest of the gap: {v2["xy_median_mm"]:.2f} to {soft["xy_median_mm"]:.2f} mm"' in "\n".join(LINES))
 
-# docs/RESULTS.md correction paragraph: pixel scale, sqrt(N) floor over ~480 silhouette pixels, the two sub-pixel results
+# docs/RESULTS.md correction paragraph: pixel scale, sqrt(N) floor over the counted silhouette pixels, the two sub-pixel results
 import math  # noqa: E402
 mmpx = 1000 / C.px_per_m(128)
 sa = load("hard_softargmax")
+sil = load("", "silhouette_pixels.json")
+px, pin = sil["pixels"], sil["pinhole_px2"]
 for want in [f"{mmpx:.2f} mm/px was written down as a hard floor",
-             f"a ~{mmpx / math.sqrt(480):.2f} mm aggregate floor, not {mmpx:.2f} mm",
+             f"the cube covers about {round(px['median'], -1):.0f}",
+             f"silhouette pixels ({px['min']} to {px['max']} on the {sil['images']} `easy` val renders, median {px['median']:.0f},",
+             f"{pin['at_cube_centre_plane']:.0f} is the cube's footprint at the plane of its centre",
+             f"which alone is {pin['top_face']:.0f} px",
+             f"a ~{mmpx / math.sqrt(px['median']):.2f} mm aggregate floor, not {mmpx:.2f} mm",
              f"({v2['xy_median_mm']:.2f} mm) and the CNN ({sa['xy_median_mm']:.2f} mm) legitimately sit below one pixel"]:
     check(f"RESULTS correction {want[:30]}", want in res, want)
 
@@ -268,6 +274,24 @@ for w in [f"with all five training seeds, by {min(leads):.2f} to {max(leads):.2f
           f"lower than OpenCV with {sum(r['yaw_median_deg'] < v2['yaw_median_deg'] for r in spread['rows'])} of 5 seeds"]:
     check(f"seeds: {w[:45]}", w in " ".join(" ".join(LINES).split()), w)
 check("every seed is below the flatten head", max(meds) < flat["xy_median_mm"])
+
+# README numbers that only RESULTS.md copies or nothing guarded (found by changing each README number in turn)
+with open(os.path.join(HERE, "README.md"), encoding="utf-8") as f:
+    README = f.read()
+o, lat = onnx["onnx"], onnx["latency_ms"]
+for th in sorted(lat, key=int):
+    label = f"same, ONNX Runtime, {th} thread{'s' if int(th) > 1 else ''}"
+    rows = [l for l in README.splitlines() if l.startswith(f"| {label} |")]
+    cells = [c.strip().strip("*") for c in rows[0].strip().strip("|").split("|")][1:8] if len(rows) == 1 else []
+    check(f"README has the row '{label}' (thread counts of onnx_report.json)",
+          cells == [f"{soft['params'] // 1000}k", "`hard`", "100%", f"{o['xy_median_mm']:.2f} mm", f"{o['xy_p95_mm']:.2f}",
+                    f"{o['yaw_median_deg']:.2f} deg", f"{o['yaw_p95_deg']:.2f}"], f"{len(rows)} row(s): {cells}")
+check("README sentence under the table: p95 of baseline and CNN, flatten-head median",
+      f"{v2['xy_p95_mm']:.2f} to {soft['xy_p95_mm']:.2f} mm at p95" in README
+      and f"only ties it on the median ({flat['xy_median_mm']:.2f} mm)" in README and flat["xy_p95_mm"] > v2["xy_p95_mm"])
+with open(os.path.join(HERE, "scripts", "make_demo.py")) as f:
+    n_demo = re.search(r"^N, SCALE, BAR = (\d+),", f.read(), re.M).group(1)
+check("README demo caption: number of images (scripts/make_demo.py)", f"on the first {n_demo} `hard` val images" in README)
 
 print(f"\n{'FAILED: ' + ', '.join(FAILED) if FAILED else 'all passed'}")
 raise SystemExit(1 if FAILED else 0)

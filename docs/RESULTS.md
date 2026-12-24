@@ -83,9 +83,12 @@ Two dataset regimes, one model, one classical baseline, four measurements.
   `367.9 px/m`, i.e. **1 px = 2.72 mm**.
 
 **Correction to an earlier claim in this file.** 2.72 mm/px was written down as a hard
-floor. It is not. It bounds a *single-pixel* measurement; the cube covers roughly 480
-silhouette pixels, and averaging over them shrinks the quantisation term by about
-`sqrt(N)` — a ~0.12 mm aggregate floor, not 2.72 mm. Both the calibrated baseline
+floor. It is not. It bounds a *single-pixel* measurement; the cube covers about 580
+silhouette pixels (562 to 608 on the 2000 `easy` val renders, median 584,
+`runs/silhouette_pixels.json`), and averaging over them shrinks the quantisation term by about
+`sqrt(N)` — a ~0.11 mm aggregate floor, not 2.72 mm. (Corrected 2026-12-24: this said
+"roughly 480" pixels and ~0.12 mm. 487 is the cube's footprint at the plane of its centre;
+the camera sees the top face, 3 cm nearer, which alone is 565 px, plus a rim of side wall.) Both the calibrated baseline
 (0.76 mm) and the CNN (0.59 mm) legitimately sit below one pixel. Sub-pixel accuracy from
 a many-pixel object is expected, not a bug. Reasoning about a floor from the wrong unit of
 measurement is how a real result gets thrown away as an error.

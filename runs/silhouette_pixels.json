@@ -1,0 +1,21 @@
+{
+ "regime": "easy",
+ "split": "val",
+ "images": 2000,
+ "mask": "R - G > 60 (test_gen.py)",
+ "pixels": {
+  "min": 562,
+  "median": 584.0,
+  "mean": 583.4,
+  "max": 608
+ },
+ "pinhole_px2": {
+  "at_cube_centre_plane": 487.2,
+  "top_face": 565.0
+ },
+ "mm_per_px": 2.7183,
+ "sqrt_n_floor_mm": {
+  "with_480": 0.1241,
+  "with_median": 0.1125
+ }
+}
