@@ -52,7 +52,7 @@ Added 2026-12-24: the CNN is ahead with all five training seeds, by 0.08 to 0.25
 
 **Correction, 2026-12-23.** The OpenCV rows were 3.48, 3.41 and 1.91 mm until this date. `baseline_cv.py` mixed two pixel conventions and lost half a pixel (1.36 mm) in each image axis, which made the CNN look 3.3x better instead of 1.3x. The CNN numbers did not change. Details: [docs/RESULTS.md](docs/RESULTS.md).
 
-One-thread ONNX latency moves between runs on this laptop: 0.23 ms in the table, 0.27 ms in the committed `runs/hard_softargmax/onnx_report.json`, 0.19 to 0.23 ms in reruns on 2026-11-21. Read it as about 0.2 ms. The classical rows' latency is the same kind of short timing loop: 0.13 to 0.19 ms in the committed `runs/baseline_*/metrics.json`, regenerated on 2026-12-23 on a busy machine; 0.06 to 0.10 ms in the versions before that. The accuracy columns are exact across runs.
+One-thread ONNX latency moves between runs on this laptop: 0.23 ms in the table, 0.27 ms in the committed `runs/hard_softargmax/onnx_report.json`, 0.19 to 0.23 ms in reruns on 2026-11-21. Read it as about 0.2 ms. The classical rows' latency is the same kind of short timing loop: 0.13 to 0.19 ms in the committed `runs/baseline_*/metrics.json`, regenerated on 2026-12-23 on a busy machine; 0.06 to 0.10 ms in the versions before that. The accuracy columns are exact across runs. `scripts/bench_latency.py` times every row in one session and writes the load average, CPU and library versions next to the numbers (`runs/latency.json`); it refuses to run on a busy machine. That quiet run has not been done yet, so the latency cells above are still the older ones.
 
 The `easy` regime, the radial-bias column, INT8 results and how each was found: [docs/RESULTS.md](docs/RESULTS.md).
 

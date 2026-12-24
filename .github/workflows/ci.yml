@@ -21,6 +21,8 @@ jobs:
       - run: pip install opencv-python-headless
       - name: OpenCV baseline finds drawn blocks at their exact centre
         run: python test_baseline.py
+      - name: Latency bench helpers (summary, busy-machine guard, block order)
+        run: python test_latency.py
 
   model:
     runs-on: ubuntu-latest
