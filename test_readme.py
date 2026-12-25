@@ -341,5 +341,16 @@ for name, want in [
 ]:
     check(f"SEEDS_PLAN {name}", want in plan, want)
 
+# Half a pixel in millimetres (the correction of 2026-12-23), the final epoch and train.py's defaults.
+half_px = f"{0.5 * 1000 / C.px_per_m(128):.2f}"
+check("half a pixel in mm, README and RESULTS", "one 128x128 MuJoCo render" in text and f"lost half a pixel ({half_px} mm) in each image axis" in text
+      and f"half a pixel ({half_px} mm) off in `u` and in `v`" in res, half_px)
+last = load("hard_softargmax")
+check("RESULTS: the final epoch", last["epoch"] == last["args"]["epochs"] and f"settled on the final epoch ({last['epoch']})" in res)
+with open(os.path.join(HERE, "train.py")) as f:
+    train = f.read()
+dflt = lambda name: re.search(rf'add_argument\("--{name}".*default=("?)(\w+)\1', train).group(2)
+check("RESULTS: train.py defaults", dflt("head") == "flat" and f"defaults are not these runs': {dflt('epochs')} epochs, flatten head)" in res)
+
 print(f"\n{'FAILED: ' + ', '.join(FAILED) if FAILED else 'all passed'}")
 raise SystemExit(1 if FAILED else 0)
