@@ -108,12 +108,16 @@ measurement is how a real result gets thrown away as an error.
 | **v2** OpenCV + 1 calibrated scalar | 1 | `easy` | 100% | 0.75 mm | 1.43 | 0.18 deg | 1.50 | +0.17 mm | 0.04 ms |
 | **v2** OpenCV + 1 calibrated scalar | 1 | `hard` | 100% | 0.76 mm | 1.52 | 0.19 deg | 1.66 | +0.15 mm | 0.06 ms |
 | CNN, flatten head | 130k | `hard` | 100% | 0.75 mm | 2.00 | 0.28 deg | 0.94 | +0.05 mm | 1.70 ms |
-| CNN, soft-argmax head | **27k** | `easy` | 100% | 0.48 mm | 1.04 | 0.16 deg | 0.51 | -0.01 mm | 0.65 ms |
+| CNN, soft-argmax head | **27k** | `easy` | 100% | 0.48 mm | 1.04 | 0.16 deg | 0.51 | -0.01 mm | 0.93 ms |
 | CNN, soft-argmax head | **27k** | `hard` | 100% | **0.59 mm** | **1.32** | 0.21 deg | **0.66** | -0.02 mm | 0.65 ms |
 | same, ONNX Runtime, 1 thread | 27k | `hard` | 100% | 0.59 mm | 1.32 | 0.21 deg | 0.66 | -0.02 mm | **0.23 ms** |
 | same, ONNX Runtime, 8 threads | 27k | `hard` | 100% | 0.59 mm | 1.32 | 0.21 deg | 0.66 | -0.02 mm | **0.12 ms** |
 
 The detection and accuracy cells of every row are checked against `runs/*/metrics.json` by `test_readme.py`.
+
+**Correction, 2026-12-28.** The `easy` soft-argmax latency said 0.65 ms, the `hard` row's number; its own run file
+(retrained 2026-09-06) says 0.93 ms. Both rows are the same network with the same input size, so the difference is timing
+noise between runs, not a slower model. No conclusion uses this cell.
 
 Training: 12000 images, 40 epochs, AdamW 2e-3 cosine, batch 64, no augmentation,
 8 CPU threads, ~4 minutes per run.

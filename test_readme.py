@@ -352,5 +352,31 @@ with open(os.path.join(HERE, "train.py")) as f:
 dflt = lambda name: re.search(rf'add_argument\("--{name}".*default=("?)(\w+)\1', train).group(2)
 check("RESULTS: train.py defaults", dflt("head") == "flat" and f"defaults are not these runs': {dflt('epochs')} epochs, flatten head)" in res)
 
+# RESULTS.md table: parameter and CNN latency cells from the run files; the texts below the table repeat its latency cells.
+# The OpenCV and one-thread ONNX cells are older timings than the run files (see the README note), so only their copies and ratios are checked.
+def cells_of(label, regime):
+    rows = [[c.strip().replace("*", "") for c in l.strip().strip("|").split("|")] for l in RES_LINES if l.startswith("| ")]
+    return next(r for r in rows if r[0] == label and len(r) == 10 and r[2] == f"`{regime}`")
+
+
+for label, regime, m in (("CNN, flatten head", "hard", flat), ("CNN, soft-argmax head", "hard", soft), ("CNN, soft-argmax head", "easy", soft_easy)):
+    got, want = cells_of(label, regime), (f"{m['params'] // 1000}k", f"{m['latency_ms']:.2f} ms")
+    check(f"RESULTS {label} ({regime}): params and latency", (got[1], got[9]) == want, f"{got[1]}, {got[9]} vs {want}")
+for label, regime, n in (("OpenCV, fixed red hue", "hard", "0"), ("OpenCV, saturation", "easy", "0"), ("OpenCV, saturation", "hard", "0"),
+                         ("v2 OpenCV + 1 calibrated scalar", "easy", "1"), ("v2 OpenCV + 1 calibrated scalar", "hard", "1")):
+    check(f"RESULTS {label} ({regime}): fitted parameters", cells_of(label, regime)[1] == n)
+ms = lambda label: float(cells_of(label, "hard")[9].split()[0])
+cv, one, eight, eager = ms("v2 OpenCV + 1 calibrated scalar"), ms("same, ONNX Runtime, 1 thread"), ms("same, ONNX Runtime, 8 threads"), ms("CNN, soft-argmax head")
+for name, want in [
+    ("summary: ONNX times", f"{one:.2f} ms in ONNX Runtime on one thread and {eight:.2f} ms on eight"),
+    ("point 5: size and speed", f"**{flat['params'] / soft['params']:.0f}x smaller, {flat['latency_ms'] / soft['latency_ms']:.1f}x faster, and more accurate.**"),
+    ("point 6: OpenCV against PyTorch", f"still {eager / cv:.0f}x faster.** {cv:.2f} ms against {eager:.2f} ms per image"),
+    ("point 7: ONNX times", f"ONNX Runtime needs **{one:.2f} ms on one thread** and {eight:.2f} ms on eight. That is ~{eager / one:.1f}x faster"),
+    ("point 7: OpenCV against ONNX", f"shrinks from {eager / cv:.0f}x to {one / cv:.1f}x ({cv:.2f} ms vs {one:.2f} ms, both single-threaded)"),
+    ("point 7: ONNX file", f"ONNX file at {one:.2f} ms"),
+    ("correction of the easy latency", f"said {soft['latency_ms']:.2f} ms, the `hard` row's number; its own run file (retrained 2026-09-06) says {soft_easy['latency_ms']:.2f} ms"),
+]:
+    check(f"RESULTS {name}", want in res, want)
+
 print(f"\n{'FAILED: ' + ', '.join(FAILED) if FAILED else 'all passed'}")
 raise SystemExit(1 if FAILED else 0)
