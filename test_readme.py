@@ -84,7 +84,7 @@ spread = load("", "seed_spread.json")
 meds = [r["xy_median_mm"] for r in spread["rows"]]
 check("opening sentence", f"a {soft['params'] // 1000}k-parameter CNN with a soft-argmax head reaches "
       f"{sum(meds) / 5:.2f} mm median error (mean of five training seeds, {min(meds):.2f} to {max(meds):.2f}) against "
-      f"{v2['xy_median_mm']:.2f} mm for a calibrated OpenCV baseline (a {v2['xy_median_mm'] / (sum(meds) / 5):.1f}x lead)" in LINES[2])
+      f"{v2['xy_median_mm']:.2f} mm for a calibrated OpenCV baseline (a {v2['xy_median_mm'] / (sum(meds) / 5):.1f}x lead)" in next(l for l in LINES if l.startswith("Estimates the planar pose")))
 for label, line in ((x, l) for x in ("same, ONNX Runtime, 1 thread", "same, ONNX Runtime, 8 threads")
                     for l in LINES if l.startswith(f"| {x} |")):   # README and RESULTS copies
     got = [c.strip().strip("*") for c in line.strip().strip("|").split("|")][1:8]
