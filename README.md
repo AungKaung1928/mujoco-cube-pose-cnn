@@ -1,5 +1,7 @@
 # mujoco-cube-pose-cnn
 
+[![ci](https://github.com/AungKaung1928/mujoco-cube-pose-cnn/actions/workflows/ci.yml/badge.svg)](https://github.com/AungKaung1928/mujoco-cube-pose-cnn/actions/workflows/ci.yml) [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Python 3.10 | 3.12](https://img.shields.io/badge/python-3.10%20%7C%203.12-blue)](.github/workflows/ci.yml)
+
 Estimates the planar pose `(x, y, yaw)` of a cube from one 128x128 MuJoCo render: a 27k-parameter CNN with a soft-argmax head reaches 0.59 mm median error (mean of five training seeds, 0.51 to 0.68) against 0.76 mm for a calibrated OpenCV baseline (a 1.3x lead), in about 0.2 ms on one thread through ONNX Runtime.
 
 <img src="docs/media/predictions.png" width="720" alt="First 8 hard val images, white outline ground-truth top face, black outline predicted, per-image error above each">
