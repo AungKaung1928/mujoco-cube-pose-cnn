@@ -50,7 +50,7 @@ image edge, where it is `i + 0.5`. Every OpenCV position was therefore half a pi
 affected; nothing was retrained. The radial-bias metric could not show the error: a constant
 shift moves cubes on one side outward and on the other side inward, so it averages out. The
 signed error per axis shows it (-1.29 and +1.27 mm before, under 0.03 mm after, v2 on
-`hard`). `test_baseline.py` now checks the baseline on drawn blocks with a known centre.
+`hard`; both columns below come from `runs/half_pixel.json`, `scripts/half_pixel_check.py`). `test_baseline.py` now checks the baseline on drawn blocks with a known centre.
 Yaw and detection are unchanged, because neither uses the position.
 
 | `val`, median / p95 xy | before | after |
@@ -62,7 +62,7 @@ Yaw and detection are unchanged, because neither uses the position.
 | CNN lead over v2, hard | 3.3x | 1.3x |
 
 The old `easy` saturation row (3.54 / 5.54 mm) had no run file and did not reproduce even
-with the old code (3.60 / 5.70 mm). Both `easy` OpenCV rows now have tracked run files.
+with the old code (3.60 / 5.70 mm, `runs/half_pixel.json`). Both `easy` OpenCV rows now have tracked run files.
 
 Two dataset regimes, one model, one classical baseline, four measurements.
 

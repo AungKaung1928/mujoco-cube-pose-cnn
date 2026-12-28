@@ -378,5 +378,45 @@ for name, want in [
 ]:
     check(f"RESULTS {name}", want in res, want)
 
+# docs numbers no check read (second sweep): the half-pixel correction, setup counts, the plan's command and rule
+half = load("", "half_pixel.json")          # scripts/half_pixel_check.py
+for row, run in (("hard_red", red), ("hard_sat", sat), ("hard_sat_calibrated", v2), ("easy_sat", sat_e), ("easy_sat_calibrated", v2_e)):
+    check(f"half_pixel.json 'after' is the published run: {row}", all(math.isclose(half[row]["after"][k], run[k], rel_tol=1e-6)
+                                                                     for k in ("xy_median_mm", "xy_p95_mm")))
+pair = lambda row: f"{half[row]['before']['xy_median_mm']:.2f} / {half[row]['before']['xy_p95_mm']:.2f} mm"   # noqa: E731
+(bx, by), left = half["hard_sat_calibrated"]["before"]["signed_mean_mm"], max(map(abs, half["hard_sat_calibrated"]["after"]["signed_mean_mm"]))
+rule_col = "| `val`, median / p95 xy | before | after |"
+flag_pct = re.search(r"if drop > (\d+)", train).group(1)
+new_seeds = [r["train_seed"] for r in spread["rows"] if r["train_seed"]]
+for name, want in [
+    ("correction table: before", f"{rule_col} |---|---|---| | fixed red hue, hard | {pair('hard_red')} |"),
+    ("correction table: saturation", f"| saturation, hard | {pair('hard_sat')} |"),
+    ("correction table: v2 hard", f"| calibrated (v2), hard | {pair('hard_sat_calibrated')} |"),
+    ("correction table: v2 easy", f"| calibrated (v2), easy | {pair('easy_sat_calibrated')} |"),
+    ("correction: lead before", f"| CNN lead over v2, hard | {half['hard_sat_calibrated']['before']['xy_median_mm'] / soft['xy_median_mm']:.1f}x |"),
+    ("correction: signed error", f"({bx:+.2f} and {by:+.2f} mm before, under {math.ceil(100 * left) / 100:.2f} mm after, v2 on `hard`;"),
+    ("correction: old easy row", f"with the old code ({pair('easy_sat')},"),
+    ("old silhouette claim", f'"roughly 480" pixels and ~{sil["sqrt_n_floor_mm"]["with_480"]:.2f} mm'),
+    ("val size", f"`val` split, n={spread['n_val']},"),
+    ("extra seeds", f"times, seeds {new_seeds[0]} to {new_seeds[-1]}, with the same command"),
+    ("throttle flag", f"flags a >{flag_pct}% sustained drop"),
+    ("run length", f"second half of a {soft['args']['epochs']}-epoch run"),
+]:
+    check(f"RESULTS {name}", want in res, want)
+old3 = [half[r]["before"]["xy_median_mm"] for r in ("hard_red", "hard_sat", "hard_sat_calibrated")]
+check("README correction: old rows and old lead", f"The OpenCV rows were {old3[0]:.2f}, {old3[1]:.2f} and {old3[2]:.2f} mm until this date" in README
+      and f"made the CNN look {old3[2] / soft['xy_median_mm']:.1f}x better instead of {lead:.1f}x" in README, f"{old3}")
+a0 = soft["args"]
+for name, want in [
+    ("seeds", f"Training seeds **{', '.join(map(str, new_seeds[:-1]))} and {new_seeds[-1]}**"),
+    ("command", f"`train.py --regime {a0['regime']} --head {a0['head']} --epochs {a0['epochs']} --bs {a0['bs']} --lr {a0['lr']:g} --seed S`"),
+    ("images per seed", f"so {n_default * a0['epochs']:,} images and {a0['epochs']} val passes"),
+    ("degrees of freedom", f"95 % t interval ({len(spread['rows']) - 1} degrees of freedom)"),
+    ("rule, first line", f"or 3 or more of the {len(spread['rows'])} seeds are not wins | **goes**"),
+    ("rule, second line", f"| all {len(spread['rows'])} seeds are wins, and the t interval ends below the baseline | **stays**, with the mean ratio over "
+                          f"seeds instead of {lead:.1f}x |"),
+]:
+    check(f"SEEDS_PLAN {name}", want in plan, want)
+
 print(f"\n{'FAILED: ' + ', '.join(FAILED) if FAILED else 'all passed'}")
 raise SystemExit(1 if FAILED else 0)
