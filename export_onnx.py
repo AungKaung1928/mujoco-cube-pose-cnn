@@ -39,7 +39,8 @@ def main(a):
     va_i, va_l, meta = C.load_split(ROOT, a.regime, "val")
     out = a.out_dir or run
     os.makedirs(out, exist_ok=True)
-    path = os.path.join(out, "model.onnx")
+    final = os.path.join(out, "model.onnx")
+    path = final + ".new"                        # replaces model.onnx only after the check below
 
     dummy, _ = to_batch(va_i, np.array([0]))
     torch.onnx.export(
@@ -47,7 +48,7 @@ def main(a):
         input_names=["image"], output_names=["pose"],
         dynamic_axes={"image": {0: "batch"}, "pose": {0: "batch"}},
     )
-    print(f"exported            {path}  ({os.path.getsize(path)/1024:.0f} KB, "
+    print(f"exported            {final}  ({os.path.getsize(path)/1024:.0f} KB, "
           f"{net.n_params():,} params)")
 
     # 1. numerical agreement on a real batch
@@ -59,7 +60,10 @@ def main(a):
     dmax = float(np.abs(ref - got).max())
     print(f"max |torch - onnx|  {dmax:.3e}   {'OK' if dmax < 1e-4 else 'MISMATCH'}")
     if not dmax < 1e-4:                          # a NaN fails too
-        raise SystemExit("the ONNX graph is not the checkpoint: no report written")
+        os.remove(path)
+        raise SystemExit("the ONNX graph is not the checkpoint: nothing written")
+    os.replace(path, final)
+    path = final
 
     # 2. task-level agreement on the whole split, decoded the same way
     n = len(va_i)
