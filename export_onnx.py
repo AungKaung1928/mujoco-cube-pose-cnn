@@ -58,6 +58,8 @@ def main(a):
     got = sess.run(["pose"], {"image": x.numpy()})[0]
     dmax = float(np.abs(ref - got).max())
     print(f"max |torch - onnx|  {dmax:.3e}   {'OK' if dmax < 1e-4 else 'MISMATCH'}")
+    if not dmax < 1e-4:                          # a NaN fails too
+        raise SystemExit("the ONNX graph is not the checkpoint: no report written")
 
     # 2. task-level agreement on the whole split, decoded the same way
     n = len(va_i)

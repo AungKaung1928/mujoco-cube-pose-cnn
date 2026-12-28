@@ -19,7 +19,7 @@ FAILED = []
 
 def check(name, got, want, tol=1e-9):
     got, want = np.asarray(got, float), np.asarray(want, float)
-    ok = np.all(np.abs(got - want) <= tol)
+    ok = got.size > 0 and np.all(np.abs(got - want) <= tol)      # np.all of nothing is True
     print(f"  {'ok  ' if ok else 'FAIL'}  {name:46s} got {np.round(got, 6)}  want {np.round(want, 6)}")
     if not ok:
         FAILED.append(name)
