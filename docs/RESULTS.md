@@ -223,11 +223,14 @@ real deployment target for a C++ ROS 2 node.
 ## Measured environment
 
 Intel Core Ultra 5 225H, 14 cores, no GPU, WSL2, software OpenGL (llvmpipe).
-Rendering is **not** the bottleneck: 900-1080 img/s at 128 px, so 12k images takes ~12 s.
-Training runs at ~1750 img/s on 8 threads, decaying to ~1300 img/s (-25 to -35%) in the
-second half of a 40-epoch run — the CPU hitting its sustained power limit. WSL exposes no
-temperature sensor, so `train.py` prints per-epoch throughput and flags a >20% sustained
-drop as the only available throttling signal.
+Training speed of the one run whose log was kept (`easy`, soft-argmax, 2026-09-06, 8 threads,
+`runs/training_speed.json`): 1,686 img/s in epoch 1, 2,368 at best (epoch 10), 1,682 on average over the last ten
+epochs, 29% below the best. The 40 epochs add up to 4.1 minutes. WSL exposes no temperature sensor, so the cause of the
+slowdown is not known. `train.py` prints the throughput of every epoch and flags one that is >20% slower than epoch 1;
+in this run no epoch was (the slowest: 14%).
+
+**Correction, 2026-12-28.** This section gave ~1750 img/s falling to ~1300 with the CPU's power limit as the cause, and
+900-1080 img/s for rendering. No log of those runs was kept and the cause was never measured, so they are removed.
 
 ## Environment gotcha
 

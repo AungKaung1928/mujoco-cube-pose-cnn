@@ -386,6 +386,9 @@ for row, run in (("hard_red", red), ("hard_sat", sat), ("hard_sat_calibrated", v
 pair = lambda row: f"{half[row]['before']['xy_median_mm']:.2f} / {half[row]['before']['xy_p95_mm']:.2f} mm"   # noqa: E731
 (bx, by), left = half["hard_sat_calibrated"]["before"]["signed_mean_mm"], max(map(abs, half["hard_sat_calibrated"]["after"]["signed_mean_mm"]))
 rule_col = "| `val`, median / p95 xy | before | after |"
+speed = load("", "training_speed.json")   # the img/s column of the one kept training log
+ips = speed["images_per_s"]
+best, last10 = max(ips), sum(ips[-10:]) / 10
 flag_pct = re.search(r"if drop > (\d+)", train).group(1)
 new_seeds = [r["train_seed"] for r in spread["rows"] if r["train_seed"]]
 for name, want in [
@@ -398,14 +401,18 @@ for name, want in [
     ("correction: old easy row", f"with the old code ({pair('easy_sat')},"),
     ("old silhouette claim", f'"roughly 480" pixels and ~{sil["sqrt_n_floor_mm"]["with_480"]:.2f} mm'),
     ("val size", f"`val` split, n={spread['n_val']},"),
+    ("training speed", f"{speed['date']}, {speed['threads']} threads, `runs/training_speed.json`): {ips[0]:,.0f} img/s in epoch 1, {best:,.0f} at best "
+                       f"(epoch {ips.index(best) + 1}), {last10:,.0f} on average over the last ten epochs, {100 * (1 - last10 / best):.0f}% below the best. "
+                       f"The {len(ips)} epochs add up to {sum(speed['train_images'] / x for x in ips) / 60:.1f} minutes."),
+    ("throttle flag", f"flags one that is >{flag_pct}% slower than epoch 1; in this run no epoch was (the slowest: {100 * (1 - min(ips) / ips[0]):.0f}%)"),
     ("extra seeds", f"times, seeds {new_seeds[0]} to {new_seeds[-1]}, with the same command"),
-    ("throttle flag", f"flags a >{flag_pct}% sustained drop"),
-    ("run length", f"second half of a {soft['args']['epochs']}-epoch run"),
 ]:
     check(f"RESULTS {name}", want in res, want)
 old3 = [half[r]["before"]["xy_median_mm"] for r in ("hard_red", "hard_sat", "hard_sat_calibrated")]
 check("README correction: old rows and old lead", f"The OpenCV rows were {old3[0]:.2f}, {old3[1]:.2f} and {old3[2]:.2f} mm until this date" in README
       and f"made the CNN look {old3[2] / soft['xy_median_mm']:.1f}x better instead of {lead:.1f}x" in README, f"{old3}")
+check("training speed: the run it names", len(ips) == load("easy_softargmax")["args"]["epochs"] and min(ips) > (1 - int(flag_pct) / 100) * ips[0]
+      and speed["train_images"] == n_default)
 a0 = soft["args"]
 for name, want in [
     ("seeds", f"Training seeds **{', '.join(map(str, new_seeds[:-1]))} and {new_seeds[-1]}**"),
