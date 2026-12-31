@@ -4,6 +4,7 @@ Run:  python test_latency.py
 """
 import os
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts"))
 import bench_latency as B
@@ -34,6 +35,14 @@ check("every row gets every block", order == [4, 4] and m["a"]["blocks"] == 4)
 seq = []
 B.measure({"a": lambda: seq.append("a"), "b": lambda: seq.append("b")}, blocks=2, n=1, warmup=0)
 check("rows take turns block by block", seq == ["a", "b", "a", "b"], str(seq))
+
+# 60 s run, 8 own threads: 400 s of CPU are ours, 6 s belong to other processes
+check("own threads are not counted as other processes", abs(B.others_cores(406.0, 400.0, 60.0) - 0.1) < 1e-9 and B.others_cores(5.0, 5.2, 1.0) == 0.0)
+with tempfile.NamedTemporaryFile("w", suffix="stat") as f:
+    hz = os.sysconf("SC_CLK_TCK")
+    f.write(f"cpu  {3 * hz} {hz} {2 * hz} {900 * hz} {50 * hz} 0 {hz} 0 0 0\ncpu0 1 1 1 1 1 1 1 1 0 0\n")
+    f.flush()
+    check("idle and iowait are not busy", B.busy_seconds(f.name) == 7.0, str(B.busy_seconds(f.name)))
 
 check("refuses on a busy machine", "not below 1.0" in (B.refusal(12.7, False) or ""))
 check("starts when quiet, or when asked to", B.refusal(0.4, False) is None and B.refusal(12.7, True) is None)

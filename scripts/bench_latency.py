@@ -2,7 +2,7 @@
 
 The table's latency cells came from separate runs on different days, some on a busy machine. This script
 times all rows back to back (blocks of the rows take turns, so slow drift hits every row alike) and stores
-the load average, CPU model, usable CPUs and library versions next to the numbers.
+the load average, the CPU use of other processes, CPU model, usable CPUs and library versions next to the numbers.
 
     python scripts/bench_latency.py                # refuses when the 1-minute load average is 1.0 or more
     python scripts/bench_latency.py --allow-busy   # runs anyway; the file then says "quiet": false
@@ -21,7 +21,8 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-QUIET_LOAD = 1.0
+QUIET_LOAD = 1.0        # 1-minute load average before the run
+QUIET_OTHERS = 0.5      # CPU cores that other processes use during the run
 
 
 def summarise(block_ms):
@@ -54,12 +55,25 @@ def cpu_model(path="/proc/cpuinfo"):
     return platform.processor() or "unknown"
 
 
-def conditions(load_before, load_after):
+def busy_seconds(path="/proc/stat"):
+    """CPU time of all processes since boot, idle and iowait left out."""
+    with open(path) as f:
+        user, nice, system, _idle, _iowait, irq, softirq, steal = map(int, f.readline().split()[1:9])
+    return (user + nice + system + irq + softirq + steal) / os.sysconf("SC_CLK_TCK")
+
+
+def others_cores(busy_s, own_s, wall_s):
+    """Average number of cores in use by other processes. The load average cannot tell them from our own threads."""
+    return max(0.0, (busy_s - own_s) / wall_s)
+
+
+def conditions(load_before, load_after, others):
     import cv2
     import onnxruntime
     import torch
     return {"load1_before": round(load_before, 2), "load1_after": round(load_after, 2),
-            "quiet": is_quiet(max(load_before, load_after)), "quiet_means": f"1-minute load average below {QUIET_LOAD}, before and after",
+            "other_processes_cores": round(others, 2), "quiet": is_quiet(load_before) and others < QUIET_OTHERS,
+            "quiet_means": f"1-minute load average below {QUIET_LOAD} before the run, other processes below {QUIET_OTHERS} cores during it",
             "cpu": cpu_model(), "cpus_usable": len(os.sched_getaffinity(0)), "python": platform.python_version(),
             "torch": torch.__version__, "onnxruntime": onnxruntime.__version__, "opencv": cv2.__version__,
             "date": time.strftime("%Y-%m-%d")}
@@ -139,8 +153,11 @@ if __name__ == "__main__":
     before = os.getloadavg()[0]
     if refusal(before, a.allow_busy):
         sys.exit(refusal(before, a.allow_busy))
-    res = measure(rows(a.threads), a.blocks, a.n)
-    out = {"conditions": {**conditions(before, os.getloadavg()[0]), "torch_threads": a.threads, "calls_per_block": a.n},
+    calls = rows(a.threads)
+    busy, own, wall = busy_seconds(), time.process_time(), time.perf_counter()
+    res = measure(calls, a.blocks, a.n)
+    others = others_cores(busy_seconds() - busy, time.process_time() - own, time.perf_counter() - wall)
+    out = {"conditions": {**conditions(before, os.getloadavg()[0], others), "torch_threads": a.threads, "calls_per_block": a.n},
            "batch": 1, "rows": res}
     with open(a.out, "w") as f:
         json.dump(out, f, indent=1)
