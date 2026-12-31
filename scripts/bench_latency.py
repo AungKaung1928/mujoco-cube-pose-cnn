@@ -68,6 +68,13 @@ def others_cores(busy_s, own_s, wall_s):
     return max(0.0, (busy_s - own_s) / wall_s)
 
 
+def with_others(work, busy=busy_seconds, own=time.process_time, wall=time.perf_counter):
+    """Run work(). Returns its result and the cores that other processes used meanwhile."""
+    b, o, w = busy(), own(), wall()
+    res = work()
+    return res, others_cores(busy() - b, own() - o, wall() - w)
+
+
 def conditions(load_before, load_after, others):
     import cv2
     import onnxruntime
@@ -156,9 +163,7 @@ if __name__ == "__main__":
     if refusal(before, a.allow_busy):
         sys.exit(refusal(before, a.allow_busy))
     calls = rows(a.threads)
-    busy, own, wall = busy_seconds(), time.process_time(), time.perf_counter()
-    res = measure(calls, a.blocks, a.n)
-    others = others_cores(busy_seconds() - busy, time.process_time() - own, time.perf_counter() - wall)
+    res, others = with_others(lambda: measure(calls, a.blocks, a.n))
     out = {"conditions": {**conditions(before, os.getloadavg()[0], others), "torch_threads": a.threads, "calls_per_block": a.n},
            "batch": 1, "rows": res}
     with open(a.out, "w") as f:

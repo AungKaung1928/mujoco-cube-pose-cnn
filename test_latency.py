@@ -5,6 +5,8 @@ Run:  python test_latency.py
 import os
 import sys
 import tempfile
+import types
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts"))
 import bench_latency as B
@@ -39,6 +41,23 @@ check("rows take turns block by block", seq == ["a", "b", "a", "b"], str(seq))
 
 # 60 s run, 8 own threads: 400 s of CPU are ours, 6 s belong to other processes
 check("own threads are not counted as other processes", abs(B.others_cores(406.0, 400.0, 60.0) - 0.1) < 1e-9 and B.others_cores(5.0, 5.2, 1.0) == 0.0)
+clocks = {"busy": 1000.0, "own": 50.0, "wall": 7.0}            # the same run through the function that main calls
+
+
+def work():
+    for k, dt in (("busy", 406.0), ("own", 400.0), ("wall", 60.0)):
+        clocks[k] += dt
+    return "result"
+
+
+res, others = B.with_others(work, *(lambda k=k: clocks[k] for k in ("busy", "own", "wall")))
+check("a run reports only the CPU of other processes", res == "result" and abs(others - 0.1) < 1e-9, f"{res}, {others}")
+
+# conditions() only reads the version of these libraries, so stand-ins are enough and the test needs none of them
+with mock.patch.dict(sys.modules, {m: types.SimpleNamespace(__version__="0") for m in ("cv2", "onnxruntime", "torch")}):
+    quiet = [B.conditions(*c)["quiet"] for c in ((0.4, 5.0, 0.1), (0.4, 5.0, 0.5), (1.0, 5.0, 0.1))]
+check("the run file says quiet only when load and other processes are low", quiet == [True, False, False], str(quiet))
+
 with tempfile.NamedTemporaryFile("w", suffix="stat") as f:
     hz = os.sysconf("SC_CLK_TCK")
     f.write(f"cpu  {3 * hz} {hz} {2 * hz} {900 * hz} {50 * hz} 0 {hz} 0 0 0\ncpu0 1 1 1 1 1 1 1 1 0 0\n")
