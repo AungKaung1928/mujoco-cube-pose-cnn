@@ -32,8 +32,9 @@ def summarise(block_ms):
             "blocks": int(b.size)}
 
 
-def is_quiet(load1, limit=QUIET_LOAD):
-    return bool(load1 < limit)
+def is_quiet(load1, others=0.0):
+    """load1: 1-minute load average before the run. others: cores that other processes used during it."""
+    return bool(load1 < QUIET_LOAD and others < QUIET_OTHERS)
 
 
 def refusal(load1, allow_busy):
@@ -72,8 +73,9 @@ def conditions(load_before, load_after, others):
     import onnxruntime
     import torch
     return {"load1_before": round(load_before, 2), "load1_after": round(load_after, 2),
-            "other_processes_cores": round(others, 2), "quiet": is_quiet(load_before) and others < QUIET_OTHERS,
-            "quiet_means": f"1-minute load average below {QUIET_LOAD} before the run, other processes below {QUIET_OTHERS} cores during it",
+            "other_processes_cores": round(others, 2), "quiet": is_quiet(load_before, others),
+            "quiet_means": f"1-minute load average below {QUIET_LOAD} before the run, other processes below {QUIET_OTHERS} cores during it. "
+                           "Under WSL the CPU use of Windows programs is not visible here",
             "cpu": cpu_model(), "cpus_usable": len(os.sched_getaffinity(0)), "python": platform.python_version(),
             "torch": torch.__version__, "onnxruntime": onnxruntime.__version__, "opencv": cv2.__version__,
             "date": time.strftime("%Y-%m-%d")}

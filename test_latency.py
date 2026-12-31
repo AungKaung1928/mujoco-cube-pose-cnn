@@ -21,6 +21,7 @@ def check(name, ok, detail=""):
 s = B.summarise([0.20, 0.21, 0.19, 0.95, 0.20])            # one block hit by another process
 check("median ignores one slow block", s == {"ms": 0.2, "min_ms": 0.19, "max_ms": 0.95, "blocks": 5}, str(s))
 check("quiet below the limit only", B.is_quiet(0.99) and not B.is_quiet(1.0) and not B.is_quiet(12.7))
+check("not quiet when other processes used the CPU during the run", B.is_quiet(0.4, 0.49) and not B.is_quiet(0.4, 0.5) and not B.is_quiet(1.0, 0.0))
 
 # a fake clock that advances 1 ms per call of row a and 3 ms per call of row b, and records the order of the blocks
 t, order = [0.0], []
