@@ -7,8 +7,8 @@ Key points, steps, task definition, full results and the measured environment be
 - **A wrong prior fails silently; a better prior fixes it.** "The cube is red" detects only 10.9% of `hard` while its error on the survivors looks unchanged (3.22 mm); swapping to "most saturated thing on a near-grey table" detects 100% at 3.19 mm, so robustness to appearance randomisation was free and classical — it is not what justified the CNN.
 - **Most of the CNN's apparent win was calibration, not perception.** The v1 baseline carried a systematic +3.08 mm radial bias (an overhead camera sees the cube's side walls); one scalar `k = 0.952` fit on the train split removes most of it and takes the baseline from 3.19 mm to 0.76 mm — 93% of the gap to the CNN, closed by a single number.
 - **The CNN's lead is small: 1.3x in median position, and clear only in the yaw tail.** It reaches 0.59 mm against 0.76 mm. The calibrated baseline's median yaw error (0.19 deg) is slightly better than the CNN's (0.21 deg), but its p95 is 1.66 deg against 0.66 deg and p95 position is 1.52 mm against 1.32 mm. These are the numbers of the published network; four more training seeds keep the lead ([Training seeds](#training-seeds)).
-- **The architectural prior beat the parameter count.** The spatial soft-argmax head (27k params, 0.36 ms) reaches 0.59 mm with a better tail than the generic flatten head (130k params, 1.47 ms, 0.75 mm) — 5x smaller, 4.1x faster, more accurate. The flatten head only ties the calibrated baseline on the median (0.75 against 0.76 mm) and is worse at p95 (2.00 against 1.52 mm).
-- **The runtime saves time too, but less than the head, and classical is still faster.** Identical weights (max abs diff `6.6e-7`) run at 0.36 ms in PyTorch eager on 8 threads, 0.22 ms in ONNX Runtime on one thread and 0.13 ms on eight; the OpenCV baseline still needs only 0.044 ms, so its speed advantage shrinks from 8.2x to 5.0x — if 0.8 mm is inside tolerance, the CNN is the wrong engineering choice.
+- **The architectural prior beat the parameter count.** The spatial soft-argmax head (27k params, 0.36 ms) reaches 0.59 mm with a better tail than the generic flatten head (130k params, 1.47 ms, 0.75 mm) — 5x smaller, more accurate, and faster (4.1x in PyTorch on 8 threads, 1.2x on one). The flatten head only ties the calibrated baseline on the median (0.75 against 0.76 mm) and is worse at p95 (2.00 against 1.52 mm).
+- **ONNX Runtime halves the time or better, and classical is still faster.** Identical weights (max abs diff `6.6e-7`) run at 0.36 ms in PyTorch eager on 8 threads, 0.22 ms in ONNX Runtime on one thread and 0.13 ms on eight: 2.8x on equal terms at eight threads, 2.1x at one (PyTorch 0.47 ms); the OpenCV baseline still needs only 0.044 ms, so its speed advantage shrinks from 8.2x to 5.0x — if 0.8 mm is inside tolerance, the CNN is the wrong engineering choice.
 - **INT8 hurts this regressor; keeping the soft-argmax in fp32 recovers most of it (negative result).** Static INT8 (`quantize_int8.py`: QDQ, MinMax, per-channel, 200 train images; ORT 1.23.2, 1 thread, `runs/hard_softargmax/int8_report*.json`) moves median xy error from 0.587 to 1.031 mm, worse than the calibrated OpenCV baseline (0.76 mm), and radial bias from -0.02 to -0.70 mm: on average estimates are pulled toward the image centre (mechanism not pinned down: `int8_mechanism.py` simulates uint8 inside the head only, in PyTorch: logits 0.605 mm, probability map 0.668 mm, both 0.695 mm and bias -0.11 mm, far from the whole graph's numbers). Keeping only the soft-argmax nodes in fp32 gives 0.683 mm and bias -0.08 mm; also the keypoint conv, 0.657 mm; the rest of the INT8 network still costs about 0.07–0.10 mm. Narrower exclusions do not do it: the Softmax node alone in fp32 gives 1.030 mm, the expectation ops alone (Mul, ReduceSum) 0.847 mm and bias -0.40 mm; the probability map has to stay float from the softmax through the expectation. 16-bit activations with INT8 weights (`--act16`) confirm it, 0.608 mm and bias -0.10 mm, but run at 0.453 ms against fp32's 0.224 ms, twice the fp32 time: a diagnosis, not a deployment. For 0.221 → 0.182 ms model time and 119 → 60 KB, this regressor stays fp32; the detector next door loses 0.0010 mAP to the same recipe.
 
 
@@ -128,7 +128,17 @@ PyTorch 2.14.0 (pinned since the first commit), so neither explains the change. 
 0.65 and 0.93 ms after its two training runs on 8 threads and 0.42 to 1.45 ms after the four on 4 threads: it does not
 repeat. Why it is slower there was not measured.
 
-What changes: this page said that the runtime mattered more than the model (2.8x against 2.6x). In one session the head gives 4.1x and the runtime 1.6x on one thread, 2.8x on eight.
+What changes: this page said that the runtime mattered more than the model (2.8x against 2.6x). That compared PyTorch on
+8 threads with ONNX Runtime on one. On equal thread counts it depends on the count (`runs/latency_1thread.json`, same script
+with one PyTorch thread, same day):
+
+| | flatten head, PyTorch | soft-argmax, PyTorch | soft-argmax, ONNX Runtime | the head saves | the runtime saves |
+|---|---|---|---|---|---|
+| 8 threads | 1.47 ms | 0.36 ms | 0.13 ms | 4.1x | 2.8x |
+| 1 thread | 0.58 ms | 0.47 ms | 0.22 ms | 1.2x | 2.1x |
+
+The flatten head is 2.5x slower on 8 threads than on one. Why was not measured. The one-thread run was taken once, on battery,
+the 8-thread run on mains power; the five rows that do not depend on the PyTorch thread count agree within 3% between the two.
 
 Training: 12000 images, 40 epochs, AdamW 2e-3 cosine, batch 64, no augmentation,
 8 CPU threads, ~4 minutes per run.
@@ -206,8 +216,8 @@ controller, the tail is the number that matters, not the median.
 
 **5. The architectural prior beat the parameter count.** The generic flatten head
 (130k params, 1.47 ms) reaches 0.75 mm. The spatial soft-argmax head (27k params,
-0.36 ms) reaches 0.59 mm with a better tail — **5x smaller, 4.1x faster, and more
-accurate.** The flatten head only ties the calibrated baseline (0.76 mm) and has a worse
+0.36 ms) reaches 0.59 mm with a better tail — **5x smaller, more accurate, and faster**
+(4.1x in PyTorch on 8 threads, 1.2x on one). The flatten head only ties the calibrated baseline (0.76 mm) and has a worse
 p95, 2.00 against 1.52 mm; only its p95 yaw is
 better (0.94 against 1.66 deg). Soft-argmax computes the expected pixel coordinate of each feature
 channel, so a coordinate is handed to the network instead of being learned from a
@@ -218,13 +228,13 @@ is the measurement of why.
 If 0.8 mm is inside tolerance, the CNN is the wrong engineering choice regardless of
 being 1.3x more accurate.
 
-**7. The runtime saves time too, but less than the head.** Identical weights, identical outputs
+**7. ONNX Runtime halves the time or better.** Identical weights, identical outputs
 (max abs diff `6.6e-7`, task metrics unchanged to two decimals): PyTorch eager needs
 0.36 ms on 8 threads, ONNX Runtime needs **0.22 ms on one thread** and 0.13 ms on
-eight. That is 1.6x faster on one thread and 2.8x on the same eight, against 4.1x for
-changing the head. Nothing about the network changed — only the execution engine. Before
-optimising an architecture for edge latency, check whether the framework is the cost: on
-eight threads it was 65% of the time.
+eight. On equal terms that is 2.8x at eight threads and 2.1x at one, where PyTorch needs
+0.47 ms. Nothing about the network changed — only the execution engine. Before
+optimising an architecture for edge latency, check whether the framework is the cost: here
+it was 65% of the time on eight threads and 53% on one.
 
 With that, the classical method's speed advantage shrinks from 8.2x to 5.0x
 (0.044 ms vs 0.219 ms, both single-threaded), and a 119 KB ONNX file at 0.22 ms is a

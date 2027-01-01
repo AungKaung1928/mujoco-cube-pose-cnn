@@ -26,7 +26,9 @@ for doc in ("README.md", os.path.join("docs", "RESULTS.md")):
 # every latency cell comes from one session of scripts/bench_latency.py
 with open(os.path.join(HERE, "runs", "latency.json")) as f:
     LAT = json.load(f)
-MS = {k: r["ms"] for k, r in LAT["rows"].items()}
+with open(os.path.join(HERE, "runs", "latency_1thread.json")) as f:
+    LAT1 = json.load(f)
+MS, MS1 = ({k: r["ms"] for k, r in x["rows"].items()} for x in (LAT, LAT1))
 for label, run, row in (("CNN, flatten head", "hard_flat", "cnn_flat_torch"), ("CNN, soft-argmax head", "hard_softargmax", "cnn_softargmax_torch")):
     with open(os.path.join(HERE, "runs", run, "metrics.json")) as f:
         m = json.load(f)
@@ -174,7 +176,8 @@ keys = [
 keys.append(f"soft-argmax head ({soft['params'] // 1000}k params, {MS['cnn_softargmax_torch']:.2f} ms) reaches {soft['xy_median_mm']:.2f} mm "
             f"with a better tail than the generic flatten head ({flat['params'] // 1000}k params, {MS['cnn_flat_torch']:.2f} ms, "
             f"{flat['xy_median_mm']:.2f} mm) — {flat['params'] / soft['params']:.0f}x smaller, "
-            f"{MS['cnn_flat_torch'] / MS['cnn_softargmax_torch']:.1f}x faster")
+            f"more accurate, and faster ({MS['cnn_flat_torch'] / MS['cnn_softargmax_torch']:.1f}x in PyTorch on 8 threads, "
+            f"{MS1['cnn_flat_torch'] / MS1['cnn_softargmax_torch']:.1f}x on one)")
 check("RESULTS key points", all(k in res for k in keys), f"missing: {[k for k in keys if k not in res]}")
 keys += [f"*median* yaw error ({v2['yaw_median_deg']:.2f} deg) is actually slightly better than the CNN's ({soft['yaw_median_deg']:.2f} deg)",
          f"But its p95 is {v2['yaw_p95_deg']:.2f} deg against the CNN's {soft['yaw_p95_deg']:.2f} deg, and p95 position is "
@@ -385,7 +388,14 @@ after = (f"gave {loop[8][0]:.2f} and {loop[8][1]:.2f} ms after its two training 
          f"{loop[4][0]:.2f} to {loop[4][-1]:.2f} ms after the four on 4 threads")
 blocks = f"median of {LAT['rows']['opencv_v2']['blocks']} blocks of {LAT['conditions']['calls_per_block']} calls"
 check("only the 8-thread ONNX row moved by more than 3% between the two runs", most[-2] < 0.03 < moved["cnn_softargmax_onnx_8t"] == most[-1])
-check("the head saves more time than the runtime", head / eager > eager / eight > eager / one)
+eager1, head1 = MS1["cnn_softargmax_torch"], MS1["cnn_flat_torch"]
+one1 = MS1["cnn_softargmax_onnx_1t"]
+check("one-thread run: quiet, 1 PyTorch thread, same libraries", LAT1["conditions"]["quiet"] and LAT1["conditions"]["torch_threads"] == 1
+      and all(LAT["conditions"][k] == LAT1["conditions"][k] for k in ("cpu", "torch", "onnxruntime", "opencv", "calls_per_block", "date")))
+check("rows without PyTorch agree within 3% between the 8-thread and the one-thread run",
+      max(abs(MS1[k] / MS[k] - 1) for k in MS if not k.endswith("_torch")) < 0.03 and sum(not k.endswith("_torch") for k in MS) == 5)
+check("the head saves more than the runtime on 8 threads, less on one; the flatten head is slower on 8", head / eager > eager / eight
+      and head1 / eager1 < eager1 / one1 and head1 < head)
 for name, page, want in [
     ("README opening: about 0.2 ms", README, f"in about {one:.1f} ms on one thread through ONNX Runtime"),
     ("README diagram: first baseline", README, f"{MS['opencv_sat']:.2f}–{MS['opencv_red']:.2f} ms\"]"),
@@ -399,14 +409,18 @@ for name, page, want in [
     ("RESULTS correction: second run", res, agrees),
     ("RESULTS correction: old cells", res, f"{flat['latency_ms']:.2f} and {soft['latency_ms']:.2f} ms for the two heads"),
     ("RESULTS correction: the training loop", res, after),
-    ("RESULTS correction: conclusion", res, f"the head gives {head / eager:.1f}x and the runtime {eager / one:.1f}x on one thread, {eager / eight:.1f}x on eight"),
-    ("summary: ONNX times", res, f"{one:.2f} ms in ONNX Runtime on one thread and {eight:.2f} ms on eight"),
+    ("README note: PyTorch on one thread", README, f"the flatten head needs {head1:.2f} ms and the soft-argmax head {eager1:.2f} ms: the flatten head is slower on 8 threads than on one"),
+    ("RESULTS thread table: 8", res, f"| 8 threads | {head:.2f} ms | {eager:.2f} ms | {eight:.2f} ms | {head / eager:.1f}x | {eager / eight:.1f}x |"),
+    ("RESULTS thread table: 1", res, f"| 1 thread | {head1:.2f} ms | {eager1:.2f} ms | {one1:.2f} ms | {head1 / eager1:.1f}x | {eager1 / one1:.1f}x |"),
+    ("RESULTS: flatten head on 8 threads against one", res, f"The flatten head is {head / head1:.1f}x slower on 8 threads than on one"),
+    ("summary: ONNX times", res, f"{one:.2f} ms in ONNX Runtime on one thread and {eight:.2f} ms on eight: {eager / eight:.1f}x on equal terms at eight threads, "
+                                 f"{eager1 / one1:.1f}x at one (PyTorch {eager1:.2f} ms)"),
     ("summary: OpenCV", res, f"needs only {cv:.3f} ms, so its speed advantage shrinks from {eager / cv:.1f}x to {one / cv:.1f}x"),
-    ("point 5: size and speed", res, f"**{flat['params'] / soft['params']:.0f}x smaller, {head / eager:.1f}x faster, and more accurate.**"),
+    ("point 5: size and speed", res, f"**{flat['params'] / soft['params']:.0f}x smaller, more accurate, and faster** ({head / eager:.1f}x in PyTorch on 8 threads, {head1 / eager1:.1f}x on one)"),
     ("point 6: OpenCV against PyTorch", res, f"still {eager / cv:.1f}x faster.** {cv:.3f} ms against {eager:.3f} ms per image"),
-    ("point 7: ONNX times", res, f"ONNX Runtime needs **{one:.2f} ms on one thread** and {eight:.2f} ms on eight. That is {eager / one:.1f}x faster on one thread "
-                                 f"and {eager / eight:.1f}x on the same eight, against {head / eager:.1f}x for changing the head"),
-    ("point 7: share of the framework", res, f"on eight threads it was {100 * (1 - eight / eager):.0f}% of the time"),
+    ("point 7: ONNX times", res, f"ONNX Runtime needs **{one:.2f} ms on one thread** and {eight:.2f} ms on eight. On equal terms that is {eager / eight:.1f}x at eight threads "
+                                 f"and {eager1 / one1:.1f}x at one, where PyTorch needs {eager1:.2f} ms"),
+    ("point 7: share of the framework", res, f"it was {100 * (1 - eight / eager):.0f}% of the time on eight threads and {100 * (1 - one1 / eager1):.0f}% on one"),
     ("point 7: OpenCV against ONNX", res, f"shrinks from {eager / cv:.1f}x to {one / cv:.1f}x ({cv:.3f} ms vs {one:.3f} ms, both single-threaded)"),
     ("point 7: ONNX file", res, f"ONNX file at {one:.2f} ms"),
     ("correction of the easy latency", res, f"said {soft['latency_ms']:.2f} ms, the `hard` row's number; its own run file (retrained 2026-09-06) says {soft_easy['latency_ms']:.2f} ms"),

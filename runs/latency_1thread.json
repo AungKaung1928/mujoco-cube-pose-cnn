@@ -1,0 +1,63 @@
+{
+ "conditions": {
+  "load1_before": 0.74,
+  "load1_after": 1.32,
+  "other_processes_cores": 0.2,
+  "quiet": true,
+  "quiet_means": "1-minute load average below 1.0 before the run, other processes below 0.5 cores during it. Under WSL the CPU use of Windows programs is not visible here",
+  "cpu": "Intel(R) Core(TM) Ultra 5 225H",
+  "cpus_usable": 14,
+  "python": "3.10.12",
+  "torch": "2.14.0+cpu",
+  "onnxruntime": "1.23.2",
+  "opencv": "5.0.0",
+  "date": "2027-01-01",
+  "torch_threads": 1,
+  "calls_per_block": 300
+ },
+ "batch": 1,
+ "rows": {
+  "opencv_red": {
+   "ms": 0.0518,
+   "min_ms": 0.0469,
+   "max_ms": 0.0648,
+   "blocks": 9
+  },
+  "opencv_sat": {
+   "ms": 0.0446,
+   "min_ms": 0.0415,
+   "max_ms": 0.0497,
+   "blocks": 9
+  },
+  "opencv_v2": {
+   "ms": 0.0431,
+   "min_ms": 0.0415,
+   "max_ms": 0.0457,
+   "blocks": 9
+  },
+  "cnn_flat_torch": {
+   "ms": 0.5803,
+   "min_ms": 0.5392,
+   "max_ms": 0.6155,
+   "blocks": 9
+  },
+  "cnn_softargmax_torch": {
+   "ms": 0.4738,
+   "min_ms": 0.4446,
+   "max_ms": 0.5043,
+   "blocks": 9
+  },
+  "cnn_softargmax_onnx_1t": {
+   "ms": 0.2241,
+   "min_ms": 0.2123,
+   "max_ms": 0.2364,
+   "blocks": 9
+  },
+  "cnn_softargmax_onnx_8t": {
+   "ms": 0.13,
+   "min_ms": 0.1241,
+   "max_ms": 0.1685,
+   "blocks": 9
+  }
+ }
+}
