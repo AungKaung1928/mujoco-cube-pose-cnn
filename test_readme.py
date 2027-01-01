@@ -23,19 +23,22 @@ for doc in ("README.md", os.path.join("docs", "RESULTS.md")):
     with open(os.path.join(HERE, doc), encoding="utf-8") as f:
         LINES += f.read().splitlines()
 
-for label, run in (("CNN, flatten head", "hard_flat"), ("CNN, soft-argmax head", "hard_softargmax")):
+# every latency cell comes from one session of scripts/bench_latency.py
+with open(os.path.join(HERE, "runs", "latency.json")) as f:
+    LAT = json.load(f)
+MS = {k: r["ms"] for k, r in LAT["rows"].items()}
+for label, run, row in (("CNN, flatten head", "hard_flat", "cnn_flat_torch"), ("CNN, soft-argmax head", "hard_softargmax", "cnn_softargmax_torch")):
     with open(os.path.join(HERE, "runs", run, "metrics.json")) as f:
         m = json.load(f)
     line = next(l for l in LINES if l.startswith(f"| {label} |"))
     got = [c.strip().strip("*") for c in line.strip().strip("|").split("|")][4:9]
     want = [f"{m['xy_median_mm']:.2f} mm", f"{m['xy_p95_mm']:.2f}", f"{m['yaw_median_deg']:.2f} deg",
-            f"{m['yaw_p95_deg']:.2f}", f"{m['latency_ms']:.2f} ms"]
+            f"{m['yaw_p95_deg']:.2f}", f"{MS[row]:.2f} ms"]
     check(label, got == want, f"README {got} vs JSON {want}")
 
 # Classical rows, from `baseline_cv.py --regime hard --method red|sat --out runs/baseline_<m>/metrics.json`
 # and `baseline_v2.py --regime hard --method sat --out runs/baseline_v2/metrics.json`:
-# accuracy and detection rate only. Their 0.05-0.10 ms latency is a 2 s timing
-# loop that moves between runs, so the README cell is not tied to the file.
+# accuracy and detection rate only; their latency cells are tied to runs/latency.json below.
 for label, run in (("OpenCV, fixed red hue", "baseline_red"), ("OpenCV, saturation", "baseline_sat"),
                    ("**v2** OpenCV + 1 calibrated scalar", "baseline_v2")):
     with open(os.path.join(HERE, "runs", run, "metrics.json")) as f:
@@ -48,7 +51,7 @@ for label, run in (("OpenCV, fixed red hue", "baseline_red"), ("OpenCV, saturati
             f"{m['yaw_p95_deg']:.2f}"]
     check(label, got == want, f"README {got} vs JSON {want}")
 
-# The pipeline diagram at the top repeats the headline numbers; CNN latency is tied as in the table, classical latency is left out (rerun, as above).
+# The pipeline diagram at the top repeats the headline numbers; its latency is checked with the tables below.
 def load(run, name="metrics.json"):
     with open(os.path.join(HERE, "runs", run, name)) as f:
         return json.load(f)
@@ -65,8 +68,8 @@ diagram = [
     f"radial bias {sat['radial_bias_mm']:+.2f} mm",
     f"k = {v2['radial_scale_k']:.3f}, radial bias {v2['radial_bias_mm']:+.2f} mm",
     f"{v2['xy_median_mm']:.2f} mm median, p95 {v2['xy_p95_mm']:.2f} mm",
-    f"{flat['params'] // 1000}k params<br/>{flat['xy_median_mm']:.2f} mm median, p95 {flat['xy_p95_mm']:.2f} mm<br/>{flat['latency_ms']:.2f} ms",
-    f"{soft['params'] // 1000}k params<br/>{soft['xy_median_mm']:.2f} mm median, p95 {soft['xy_p95_mm']:.2f} mm<br/>{soft['latency_ms']:.2f} ms PyTorch",
+    f"{flat['params'] // 1000}k params<br/>{flat['xy_median_mm']:.2f} mm median, p95 {flat['xy_p95_mm']:.2f} mm<br/>{MS['cnn_flat_torch']:.2f} ms PyTorch",
+    f"{soft['params'] // 1000}k params<br/>{soft['xy_median_mm']:.2f} mm median, p95 {soft['xy_p95_mm']:.2f} mm<br/>{MS['cnn_softargmax_torch']:.2f} ms PyTorch",
     f"{soft['xy_median_mm']:.2f} mm, max abs diff {onnx['max_abs_diff']:.1e}".replace("e-0", "e-"),
     f"fix the {100 * (v2['radial_scale_k'] - 1):.1f}% radial bias: {sat['xy_median_mm']:.2f} to "
     f"{v2['xy_median_mm']:.2f} mm, {100 * gap:.0f}% of the gap",
@@ -78,8 +81,7 @@ with open(os.path.join(HERE, "README.md"), encoding="utf-8") as f:
 check("pipeline diagram", all(d in text for d in diagram),
       f"missing: {[d for d in diagram if d not in text]}")
 
-# Opening sentence repeats the headline; ONNX rows repeat the accuracy of the exported graph
-# (their latency cell is a rerun, see the note under the table, so it is not tied to the file).
+# Opening sentence repeats the headline; ONNX rows repeat the accuracy of the exported graph.
 spread = load("", "seed_spread.json")
 meds = [r["xy_median_mm"] for r in spread["rows"]]
 check("opening sentence", f"a {soft['params'] // 1000}k-parameter CNN with a soft-argmax head reaches "
@@ -92,7 +94,7 @@ for label, line in ((x, l) for x in ("same, ONNX Runtime, 1 thread", "same, ONNX
     want = [f"{soft['params'] // 1000}k", "`hard`", "100%", f"{o['xy_median_mm']:.2f} mm", f"{o['xy_p95_mm']:.2f}",
             f"{o['yaw_median_deg']:.2f} deg", f"{o['yaw_p95_deg']:.2f}"]
     check(label, got == want, f"README {got} vs JSON {want}")
-# the note under the table quotes the committed file's 1-thread latency; that copy is tied (the cells above are reruns)
+# the note under the table quotes the committed file's 1-thread latency; that copy is tied
 check("ONNX note: committed 1-thread latency",
       f"{onnx['latency_ms']['1']:.2f} ms in the committed `runs/hard_softargmax/onnx_report.json`" in "\n".join(LINES))
 for label, m in (("CNN, flatten head", flat), ("CNN, soft-argmax head", soft)):
@@ -169,16 +171,16 @@ keys = [
     f"its p95 is {v2['yaw_p95_deg']:.2f} deg against {soft['yaw_p95_deg']:.2f} deg and p95 position is "
     f"{v2['xy_p95_mm']:.2f} mm against {soft['xy_p95_mm']:.2f} mm",
 ]
-keys.append(f"soft-argmax head ({soft['params'] // 1000}k params, {soft['latency_ms']:.2f} ms) reaches {soft['xy_median_mm']:.2f} mm "
-            f"with a better tail than the generic flatten head ({flat['params'] // 1000}k params, {flat['latency_ms']:.2f} ms, "
+keys.append(f"soft-argmax head ({soft['params'] // 1000}k params, {MS['cnn_softargmax_torch']:.2f} ms) reaches {soft['xy_median_mm']:.2f} mm "
+            f"with a better tail than the generic flatten head ({flat['params'] // 1000}k params, {MS['cnn_flat_torch']:.2f} ms, "
             f"{flat['xy_median_mm']:.2f} mm) — {flat['params'] / soft['params']:.0f}x smaller, "
-            f"{flat['latency_ms'] / soft['latency_ms']:.1f}x faster")
+            f"{MS['cnn_flat_torch'] / MS['cnn_softargmax_torch']:.1f}x faster")
 check("RESULTS key points", all(k in res for k in keys), f"missing: {[k for k in keys if k not in res]}")
 keys += [f"*median* yaw error ({v2['yaw_median_deg']:.2f} deg) is actually slightly better than the CNN's ({soft['yaw_median_deg']:.2f} deg)",
          f"But its p95 is {v2['yaw_p95_deg']:.2f} deg against the CNN's {soft['yaw_p95_deg']:.2f} deg, and p95 position is "
          f"{v2['xy_p95_mm']:.2f} mm against {soft['xy_p95_mm']:.2f} mm",
-         f"generic flatten head ({flat['params'] // 1000}k params, {flat['latency_ms']:.2f} ms) reaches {flat['xy_median_mm']:.2f} mm. "
-         f"The spatial soft-argmax head ({soft['params'] // 1000}k params, {soft['latency_ms']:.2f} ms) reaches {soft['xy_median_mm']:.2f} mm",
+         f"generic flatten head ({flat['params'] // 1000}k params, {MS['cnn_flat_torch']:.2f} ms) reaches {flat['xy_median_mm']:.2f} mm. "
+         f"The spatial soft-argmax head ({soft['params'] // 1000}k params, {MS['cnn_softargmax_torch']:.2f} ms) reaches {soft['xy_median_mm']:.2f} mm",
          f"a {load('hard_softargmax', 'int8_report.json')['bytes']['fp32'] / 1000:.0f} KB ONNX file"]
 check("RESULTS discussion points 4-5 and file size", all(k in res for k in keys[-4:]), f"missing: {[k for k in keys[-4:] if k not in res]}")
 sa = soft["args"]
@@ -306,7 +308,7 @@ with open(os.path.join(HERE, "scripts", "seed_spread.py")) as f:
     n_boot = int(re.search(r"N_BOOT = \(.*?\), [\d.]+, ([\d_]+)", f.read()).group(1))
 for name, want in [
     ("summary: medians", f"It reaches {soft['xy_median_mm']:.2f} mm against {v2['xy_median_mm']:.2f} mm."),
-    ("summary: parity and PyTorch time", f"(max abs diff `{diff_txt}`) run at {soft['latency_ms']:.2f} ms in PyTorch eager on 8 threads"),
+    ("summary: parity and PyTorch time", f"(max abs diff `{diff_txt}`) run at {MS['cnn_softargmax_torch']:.2f} ms in PyTorch eager on 8 threads"),
     ("half a pixel in mm", f"half a pixel ({mmpx / 2:.2f} mm) off"),
     ("top face nearer", f"the camera sees the top face, {100 * C.CUBE_HALF:.0f} cm nearer"),
     ("bootstrap sentence", f"resamples the {spread['n_val']:,} val images {n_boot:,} times"),
@@ -320,7 +322,7 @@ for name, want in [
      f"{v2['xy_p95_mm']:.2f} mm; only its p95 yaw is better ({flat['yaw_p95_deg']:.2f} against {v2['yaw_p95_deg']:.2f} deg)"),
     ("point 6: accuracy ratio", f"being {lead:.1f}x more accurate"),
     ("point 7: parity and PyTorch time", f"(max abs diff `{diff_txt}`, task metrics unchanged to two decimals): PyTorch eager needs "
-                                         f"{soft['latency_ms']:.2f} ms on 8 threads"),
+                                         f"{MS['cnn_softargmax_torch']:.2f} ms on 8 threads"),
 ]:
     check(f"RESULTS {name}", want in res, want)
 check("RESULTS: the numbers behind those sentences", sat["detected"] == sat["n"] and max(meds) < flat["xy_median_mm"]
@@ -352,31 +354,64 @@ with open(os.path.join(HERE, "train.py")) as f:
 dflt = lambda name: re.search(rf'add_argument\("--{name}".*default=("?)(\w+)\1', train).group(2)
 check("RESULTS: train.py defaults", dflt("head") == "flat" and f"defaults are not these runs': {dflt('epochs')} epochs, flatten head)" in res)
 
-# RESULTS.md table: parameter and CNN latency cells from the run files; the texts below the table repeat its latency cells.
-# The OpenCV and one-thread ONNX cells are older timings than the run files (see the README note), so only their copies and ratios are checked.
-def cells_of(label, regime):
-    rows = [[c.strip().replace("*", "") for c in l.strip().strip("|").split("|")] for l in RES_LINES if l.startswith("| ")]
-    return next(r for r in rows if r[0] == label and len(r) == 10 and r[2] == f"`{regime}`")
+# RESULTS.md table: parameter cells; every latency cell of both pages, the diagram and the ratios in the text from runs/latency.json.
+def cells_of(label, regime, lines=RES_LINES, n=10):
+    rows = [[c.strip().replace("*", "") for c in l.strip().strip("|").split("|")] for l in lines if l.startswith("| ")]
+    return next(r for r in rows if r[0] == label and len(r) == n and r[2] == f"`{regime}`")
 
 
+second = load("", "latency_run2.json")
+check("latency runs: quiet, 8 PyTorch threads, batch 1, the same libraries", all(
+    x["conditions"]["quiet"] and x["conditions"]["torch_threads"] == 8 and x["batch"] == 1 for x in (LAT, second))
+    and all(LAT["conditions"][k] == second["conditions"][k] for k in ("cpu", "torch", "onnxruntime", "opencv", "calls_per_block")))
+for label, row in (("OpenCV, fixed red hue", "opencv_red"), ("OpenCV, saturation", "opencv_sat"), ("v2 OpenCV + 1 calibrated scalar", "opencv_v2"),
+                   ("CNN, flatten head", "cnn_flat_torch"), ("CNN, soft-argmax head", "cnn_softargmax_torch"),
+                   ("same, ONNX Runtime, 1 thread", "cnn_softargmax_onnx_1t"), ("same, ONNX Runtime, 8 threads", "cnn_softargmax_onnx_8t")):
+    got = (cells_of(label, "hard", README.splitlines(), 9)[8], cells_of(label, "hard")[9])
+    check(f"latency cells, README and RESULTS: {label}", set(got) == {f"{MS[row]:.2f} ms"}, f"{got} vs {MS[row]:.2f} ms")
+for label in ("OpenCV, saturation", "v2 OpenCV + 1 calibrated scalar", "CNN, soft-argmax head"):
+    check(f"no latency cell for the easy row: {label}", cells_of(label, "easy")[9] == "–")
 for label, regime, m in (("CNN, flatten head", "hard", flat), ("CNN, soft-argmax head", "hard", soft), ("CNN, soft-argmax head", "easy", soft_easy)):
-    got, want = cells_of(label, regime), (f"{m['params'] // 1000}k", f"{m['latency_ms']:.2f} ms")
-    check(f"RESULTS {label} ({regime}): params and latency", (got[1], got[9]) == want, f"{got[1]}, {got[9]} vs {want}")
+    check(f"RESULTS {label} ({regime}): params", cells_of(label, regime)[1] == f"{m['params'] // 1000}k")
 for label, regime, n in (("OpenCV, fixed red hue", "hard", "0"), ("OpenCV, saturation", "easy", "0"), ("OpenCV, saturation", "hard", "0"),
                          ("v2 OpenCV + 1 calibrated scalar", "easy", "1"), ("v2 OpenCV + 1 calibrated scalar", "hard", "1")):
     check(f"RESULTS {label} ({regime}): fitted parameters", cells_of(label, regime)[1] == n)
-ms = lambda label: float(cells_of(label, "hard")[9].split()[0])
-cv, one, eight, eager = ms("v2 OpenCV + 1 calibrated scalar"), ms("same, ONNX Runtime, 1 thread"), ms("same, ONNX Runtime, 8 threads"), ms("CNN, soft-argmax head")
-for name, want in [
-    ("summary: ONNX times", f"{one:.2f} ms in ONNX Runtime on one thread and {eight:.2f} ms on eight"),
-    ("point 5: size and speed", f"**{flat['params'] / soft['params']:.0f}x smaller, {flat['latency_ms'] / soft['latency_ms']:.1f}x faster, and more accurate.**"),
-    ("point 6: OpenCV against PyTorch", f"still {eager / cv:.0f}x faster.** {cv:.2f} ms against {eager:.2f} ms per image"),
-    ("point 7: ONNX times", f"ONNX Runtime needs **{one:.2f} ms on one thread** and {eight:.2f} ms on eight. That is ~{eager / one:.1f}x faster"),
-    ("point 7: OpenCV against ONNX", f"shrinks from {eager / cv:.0f}x to {one / cv:.1f}x ({cv:.2f} ms vs {one:.2f} ms, both single-threaded)"),
-    ("point 7: ONNX file", f"ONNX file at {one:.2f} ms"),
-    ("correction of the easy latency", f"said {soft['latency_ms']:.2f} ms, the `hard` row's number; its own run file (retrained 2026-09-06) says {soft_easy['latency_ms']:.2f} ms"),
+cv, one, eight, eager, head = (MS[k] for k in ("opencv_v2", "cnn_softargmax_onnx_1t", "cnn_softargmax_onnx_8t", "cnn_softargmax_torch", "cnn_flat_torch"))
+moved = {k: abs(second["rows"][k]["ms"] / MS[k] - 1) for k in MS}
+most = sorted(moved.values())
+loop = {n: sorted(load(f"hard_softargmax_s{s}")["latency_ms"] for s in (1, 2, 3, 4)) if n == 4 else [soft["latency_ms"], soft_easy["latency_ms"]] for n in (4, 8)}
+agrees = f"agrees within {math.ceil(100 * most[-2])}% on six rows and within {math.ceil(100 * most[-1])}% on the 8-thread ONNX row"
+after = (f"gave {loop[8][0]:.2f} and {loop[8][1]:.2f} ms after its two training runs on 8 threads and "
+         f"{loop[4][0]:.2f} to {loop[4][-1]:.2f} ms after the four on 4 threads")
+blocks = f"median of {LAT['rows']['opencv_v2']['blocks']} blocks of {LAT['conditions']['calls_per_block']} calls"
+check("only the 8-thread ONNX row moved by more than 3% between the two runs", most[-2] < 0.03 < moved["cnn_softargmax_onnx_8t"] == most[-1])
+check("the head saves more time than the runtime", head / eager > eager / eight > eager / one)
+for name, page, want in [
+    ("README opening: about 0.2 ms", README, f"in about {one:.1f} ms on one thread through ONNX Runtime"),
+    ("README diagram: first baseline", README, f"{MS['opencv_sat']:.2f}–{MS['opencv_red']:.2f} ms\"]"),
+    ("README diagram: calibrated baseline", README, f"{v2['xy_median_mm']:.2f} mm median, p95 {v2['xy_p95_mm']:.2f} mm<br/>{cv:.2f} ms\"]"),
+    ("README diagram: ONNX", README, f"<br/>{one:.2f} ms on 1 thread, {eight:.2f} ms on 8\"]"),
+    ("README note: blocks", README, blocks),
+    ("README note: second run", README, agrees),
+    ("README note: old cells", README, f"said {flat['latency_ms']:.2f} and {soft['latency_ms']:.2f} ms before"),
+    ("README note: the training loop", README, after),
+    ("RESULTS correction: blocks", res, blocks),
+    ("RESULTS correction: second run", res, agrees),
+    ("RESULTS correction: old cells", res, f"{flat['latency_ms']:.2f} and {soft['latency_ms']:.2f} ms for the two heads"),
+    ("RESULTS correction: the training loop", res, after),
+    ("RESULTS correction: conclusion", res, f"the head gives {head / eager:.1f}x and the runtime {eager / one:.1f}x on one thread, {eager / eight:.1f}x on eight"),
+    ("summary: ONNX times", res, f"{one:.2f} ms in ONNX Runtime on one thread and {eight:.2f} ms on eight"),
+    ("summary: OpenCV", res, f"needs only {cv:.3f} ms, so its speed advantage shrinks from {eager / cv:.1f}x to {one / cv:.1f}x"),
+    ("point 5: size and speed", res, f"**{flat['params'] / soft['params']:.0f}x smaller, {head / eager:.1f}x faster, and more accurate.**"),
+    ("point 6: OpenCV against PyTorch", res, f"still {eager / cv:.1f}x faster.** {cv:.3f} ms against {eager:.3f} ms per image"),
+    ("point 7: ONNX times", res, f"ONNX Runtime needs **{one:.2f} ms on one thread** and {eight:.2f} ms on eight. That is {eager / one:.1f}x faster on one thread "
+                                 f"and {eager / eight:.1f}x on the same eight, against {head / eager:.1f}x for changing the head"),
+    ("point 7: share of the framework", res, f"on eight threads it was {100 * (1 - eight / eager):.0f}% of the time"),
+    ("point 7: OpenCV against ONNX", res, f"shrinks from {eager / cv:.1f}x to {one / cv:.1f}x ({cv:.3f} ms vs {one:.3f} ms, both single-threaded)"),
+    ("point 7: ONNX file", res, f"ONNX file at {one:.2f} ms"),
+    ("correction of the easy latency", res, f"said {soft['latency_ms']:.2f} ms, the `hard` row's number; its own run file (retrained 2026-09-06) says {soft_easy['latency_ms']:.2f} ms"),
 ]:
-    check(f"RESULTS {name}", want in res, want)
+    check(name, want in page, want)
 
 # docs numbers no check read (second sweep): the half-pixel correction, setup counts, the plan's command and rule
 half = load("", "half_pixel.json")          # scripts/half_pixel_check.py

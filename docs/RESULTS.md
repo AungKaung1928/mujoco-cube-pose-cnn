@@ -7,8 +7,8 @@ Key points, steps, task definition, full results and the measured environment be
 - **A wrong prior fails silently; a better prior fixes it.** "The cube is red" detects only 10.9% of `hard` while its error on the survivors looks unchanged (3.22 mm); swapping to "most saturated thing on a near-grey table" detects 100% at 3.19 mm, so robustness to appearance randomisation was free and classical — it is not what justified the CNN.
 - **Most of the CNN's apparent win was calibration, not perception.** The v1 baseline carried a systematic +3.08 mm radial bias (an overhead camera sees the cube's side walls); one scalar `k = 0.952` fit on the train split removes most of it and takes the baseline from 3.19 mm to 0.76 mm — 93% of the gap to the CNN, closed by a single number.
 - **The CNN's lead is small: 1.3x in median position, and clear only in the yaw tail.** It reaches 0.59 mm against 0.76 mm. The calibrated baseline's median yaw error (0.19 deg) is slightly better than the CNN's (0.21 deg), but its p95 is 1.66 deg against 0.66 deg and p95 position is 1.52 mm against 1.32 mm. These are the numbers of the published network; four more training seeds keep the lead ([Training seeds](#training-seeds)).
-- **The architectural prior beat the parameter count.** The spatial soft-argmax head (27k params, 0.65 ms) reaches 0.59 mm with a better tail than the generic flatten head (130k params, 1.70 ms, 0.75 mm) — 5x smaller, 2.6x faster, more accurate. The flatten head only ties the calibrated baseline on the median (0.75 against 0.76 mm) and is worse at p95 (2.00 against 1.52 mm).
-- **The runtime mattered more than the model, and classical is still faster.** Identical weights (max abs diff `6.6e-7`) run at 0.65 ms in PyTorch eager on 8 threads, 0.23 ms in ONNX Runtime on one thread and 0.12 ms on eight; the OpenCV baseline still needs only 0.06 ms, so its speed advantage shrinks from 11x to 3.8x — if 0.8 mm is inside tolerance, the CNN is the wrong engineering choice.
+- **The architectural prior beat the parameter count.** The spatial soft-argmax head (27k params, 0.36 ms) reaches 0.59 mm with a better tail than the generic flatten head (130k params, 1.47 ms, 0.75 mm) — 5x smaller, 4.1x faster, more accurate. The flatten head only ties the calibrated baseline on the median (0.75 against 0.76 mm) and is worse at p95 (2.00 against 1.52 mm).
+- **The runtime saves time too, but less than the head, and classical is still faster.** Identical weights (max abs diff `6.6e-7`) run at 0.36 ms in PyTorch eager on 8 threads, 0.22 ms in ONNX Runtime on one thread and 0.13 ms on eight; the OpenCV baseline still needs only 0.044 ms, so its speed advantage shrinks from 8.2x to 5.0x — if 0.8 mm is inside tolerance, the CNN is the wrong engineering choice.
 - **INT8 hurts this regressor; keeping the soft-argmax in fp32 recovers most of it (negative result).** Static INT8 (`quantize_int8.py`: QDQ, MinMax, per-channel, 200 train images; ORT 1.23.2, 1 thread, `runs/hard_softargmax/int8_report*.json`) moves median xy error from 0.587 to 1.031 mm, worse than the calibrated OpenCV baseline (0.76 mm), and radial bias from -0.02 to -0.70 mm: on average estimates are pulled toward the image centre (mechanism not pinned down: `int8_mechanism.py` simulates uint8 inside the head only, in PyTorch: logits 0.605 mm, probability map 0.668 mm, both 0.695 mm and bias -0.11 mm, far from the whole graph's numbers). Keeping only the soft-argmax nodes in fp32 gives 0.683 mm and bias -0.08 mm; also the keypoint conv, 0.657 mm; the rest of the INT8 network still costs about 0.07–0.10 mm. Narrower exclusions do not do it: the Softmax node alone in fp32 gives 1.030 mm, the expectation ops alone (Mul, ReduceSum) 0.847 mm and bias -0.40 mm; the probability map has to stay float from the softmax through the expectation. 16-bit activations with INT8 weights (`--act16`) confirm it, 0.608 mm and bias -0.10 mm, but run at 0.453 ms against fp32's 0.224 ms, twice the fp32 time: a diagnosis, not a deployment. For 0.221 → 0.182 ms model time and 119 → 60 KB, this regressor stays fp32; the detector next door loses 0.0010 mAP to the same recipe.
 
 
@@ -102,22 +102,33 @@ measurement is how a real result gets thrown away as an error.
 
 | method | params | regime | detect | median xy | p95 xy | median yaw | p95 yaw | radial bias | latency |
 |---|---|---|---|---|---|---|---|---|---|
-| OpenCV, fixed red hue | 0 | `hard` | **10.9%** | 3.22 mm | 5.21 | 0.19 deg | 1.24 | +3.11 mm | 0.06 ms |
-| OpenCV, saturation | 0 | `easy` | 100% | 3.30 mm | 4.37 | 0.18 deg | 1.50 | +3.17 mm | 0.05 ms |
-| OpenCV, saturation | 0 | `hard` | 100% | 3.19 mm | 4.24 | 0.19 deg | 1.66 | +3.08 mm | 0.05 ms |
-| **v2** OpenCV + 1 calibrated scalar | 1 | `easy` | 100% | 0.75 mm | 1.43 | 0.18 deg | 1.50 | +0.17 mm | 0.04 ms |
-| **v2** OpenCV + 1 calibrated scalar | 1 | `hard` | 100% | 0.76 mm | 1.52 | 0.19 deg | 1.66 | +0.15 mm | 0.06 ms |
-| CNN, flatten head | 130k | `hard` | 100% | 0.75 mm | 2.00 | 0.28 deg | 0.94 | +0.05 mm | 1.70 ms |
-| CNN, soft-argmax head | **27k** | `easy` | 100% | 0.48 mm | 1.04 | 0.16 deg | 0.51 | -0.01 mm | 0.93 ms |
-| CNN, soft-argmax head | **27k** | `hard` | 100% | **0.59 mm** | **1.32** | 0.21 deg | **0.66** | -0.02 mm | 0.65 ms |
-| same, ONNX Runtime, 1 thread | 27k | `hard` | 100% | 0.59 mm | 1.32 | 0.21 deg | 0.66 | -0.02 mm | **0.23 ms** |
-| same, ONNX Runtime, 8 threads | 27k | `hard` | 100% | 0.59 mm | 1.32 | 0.21 deg | 0.66 | -0.02 mm | **0.12 ms** |
+| OpenCV, fixed red hue | 0 | `hard` | **10.9%** | 3.22 mm | 5.21 | 0.19 deg | 1.24 | +3.11 mm | 0.05 ms |
+| OpenCV, saturation | 0 | `easy` | 100% | 3.30 mm | 4.37 | 0.18 deg | 1.50 | +3.17 mm | – |
+| OpenCV, saturation | 0 | `hard` | 100% | 3.19 mm | 4.24 | 0.19 deg | 1.66 | +3.08 mm | 0.04 ms |
+| **v2** OpenCV + 1 calibrated scalar | 1 | `easy` | 100% | 0.75 mm | 1.43 | 0.18 deg | 1.50 | +0.17 mm | – |
+| **v2** OpenCV + 1 calibrated scalar | 1 | `hard` | 100% | 0.76 mm | 1.52 | 0.19 deg | 1.66 | +0.15 mm | 0.04 ms |
+| CNN, flatten head | 130k | `hard` | 100% | 0.75 mm | 2.00 | 0.28 deg | 0.94 | +0.05 mm | 1.47 ms |
+| CNN, soft-argmax head | **27k** | `easy` | 100% | 0.48 mm | 1.04 | 0.16 deg | 0.51 | -0.01 mm | – |
+| CNN, soft-argmax head | **27k** | `hard` | 100% | **0.59 mm** | **1.32** | 0.21 deg | **0.66** | -0.02 mm | 0.36 ms |
+| same, ONNX Runtime, 1 thread | 27k | `hard` | 100% | 0.59 mm | 1.32 | 0.21 deg | 0.66 | -0.02 mm | **0.22 ms** |
+| same, ONNX Runtime, 8 threads | 27k | `hard` | 100% | 0.59 mm | 1.32 | 0.21 deg | 0.66 | -0.02 mm | **0.13 ms** |
 
 The detection and accuracy cells of every row are checked against `runs/*/metrics.json` by `test_readme.py`.
 
 **Correction, 2026-12-28.** The `easy` soft-argmax latency said 0.65 ms, the `hard` row's number; its own run file
 (retrained 2026-09-06) says 0.93 ms. Both rows are the same network with the same input size, so the difference is timing
 noise between runs, not a slower model. No conclusion uses this cell.
+
+**Correction, 2027-01-01.** The latency column now comes from one session on a quiet laptop (`scripts/bench_latency.py`,
+`runs/latency.json`; the median of 9 blocks of 300 calls, `hard` images only, so the `easy` cells are empty). A second run
+(`runs/latency_run2.json`) agrees within 3% on six rows and within 13% on the 8-thread ONNX row. The older cells came from
+separate runs: 1.70 and 0.65 ms for the two heads, 0.23 and 0.12 ms for ONNX Runtime, 0.06 ms for the calibrated baseline.
+The PyTorch cells moved most. They were 200 calls timed once at the end of `train.py`, also on 8 threads and with
+PyTorch 2.14.0 (pinned since the first commit), so neither explains the change. For the soft-argmax network that loop gave
+0.65 and 0.93 ms after its two training runs on 8 threads and 0.42 to 1.45 ms after the four on 4 threads: it does not
+repeat. Why it is slower there was not measured.
+
+What changes: this page said that the runtime mattered more than the model (2.8x against 2.6x). In one session the head gives 4.1x and the runtime 1.6x on one thread, 2.8x on eight.
 
 Training: 12000 images, 40 epochs, AdamW 2e-3 cosine, batch 64, no augmentation,
 8 CPU threads, ~4 minutes per run.
@@ -194,8 +205,8 @@ are close; the yaw tail is 2.5x apart. For anything that feeds a
 controller, the tail is the number that matters, not the median.
 
 **5. The architectural prior beat the parameter count.** The generic flatten head
-(130k params, 1.70 ms) reaches 0.75 mm. The spatial soft-argmax head (27k params,
-0.65 ms) reaches 0.59 mm with a better tail — **5x smaller, 2.6x faster, and more
+(130k params, 1.47 ms) reaches 0.75 mm. The spatial soft-argmax head (27k params,
+0.36 ms) reaches 0.59 mm with a better tail — **5x smaller, 4.1x faster, and more
 accurate.** The flatten head only ties the calibrated baseline (0.76 mm) and has a worse
 p95, 2.00 against 1.52 mm; only its p95 yaw is
 better (0.94 against 1.66 deg). Soft-argmax computes the expected pixel coordinate of each feature
@@ -203,19 +214,20 @@ channel, so a coordinate is handed to the network instead of being learned from 
 flattened grid. This is the keypoint front-end used by visuomotor policies, and this
 is the measurement of why.
 
-**6. The classical method is still 11x faster.** 0.06 ms against 0.65 ms per image.
+**6. The classical method is still 8.2x faster.** 0.044 ms against 0.360 ms per image.
 If 0.8 mm is inside tolerance, the CNN is the wrong engineering choice regardless of
 being 1.3x more accurate.
 
-**7. The runtime mattered more than the model.** Identical weights, identical outputs
+**7. The runtime saves time too, but less than the head.** Identical weights, identical outputs
 (max abs diff `6.6e-7`, task metrics unchanged to two decimals): PyTorch eager needs
-0.65 ms on 8 threads, ONNX Runtime needs **0.23 ms on one thread** and 0.12 ms on
-eight. That is ~2.8x faster on one eighth of the cores. Nothing about the network
-changed — only the execution engine. Before optimising an architecture for edge
-latency, check whether the framework is the cost. Here it was most of it.
+0.36 ms on 8 threads, ONNX Runtime needs **0.22 ms on one thread** and 0.13 ms on
+eight. That is 1.6x faster on one thread and 2.8x on the same eight, against 4.1x for
+changing the head. Nothing about the network changed — only the execution engine. Before
+optimising an architecture for edge latency, check whether the framework is the cost: on
+eight threads it was 65% of the time.
 
-With that, the classical method's speed advantage shrinks from 11x to 3.8x
-(0.06 ms vs 0.23 ms, both single-threaded), and a 119 KB ONNX file at 0.23 ms is a
+With that, the classical method's speed advantage shrinks from 8.2x to 5.0x
+(0.044 ms vs 0.219 ms, both single-threaded), and a 119 KB ONNX file at 0.22 ms is a
 real deployment target for a C++ ROS 2 node.
 
 
